@@ -6,7 +6,7 @@ nameOverride: scalesafe-clients
 replicaCount: 1
 image:
   repository: ghcr.io/satrishabh/scalesafe-clients
-  tag: "c1b5ea1caa0f"
+  tag: "17ea34895fba"
 imagePullSecrets:
   - name: ghcr-pull
 containerPort: 8080

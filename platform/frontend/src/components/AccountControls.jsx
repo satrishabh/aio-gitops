@@ -15,6 +15,17 @@ export default function AccountControls({ me }) {
   const location = useLocation()
   const community = me.accessTier === 'community'
   useEffect(() => { setOpen(null) }, [location.pathname])
+  // Back from GitHub (/?github=connected|error): open the profile panel once so the result is visible
+  const [githubNotice] = useState(() => new URLSearchParams(window.location.search).get('github'))
+  useEffect(() => {
+    if (!githubNotice) return
+    setOpen('profile')
+    const url = new URL(window.location.href)
+    const reason = url.searchParams.get('reason')
+    url.searchParams.delete('github'); url.searchParams.delete('reason')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+    sessionStorage.setItem('aio.github.notice', githubNotice === 'connected' ? 'connected' : `error:${reason || 'failed'}`)
+  }, [githubNotice])
   useEffect(() => {
     if (!open) return
     panel.current?.focus()
@@ -61,6 +72,7 @@ export default function AccountControls({ me }) {
               <option value="auto">Auto (match device)</option>
             </select>
           </label>
+          {!community && <GitHubConnection />}
           <button type="button" className="btn account-logout" onClick={logout}><Icon name="logout" />Log out</button>
         </> : <AuditActivity />}
       </section>}
@@ -94,4 +106,67 @@ function AuditActivity() {
     </li>)}</ul>}
     <Link className="activity-all" to="/audit">View all audit logs<Icon name="arrow" size={15} /></Link>
   </>
+}
+
+const GITHUB_REASONS = {
+  state_mismatch: 'The sign-in link was not started from this session. Try again.',
+  state_expired: 'The GitHub sign-in took longer than 10 minutes. Try again.',
+  no_pending_authorization: 'No GitHub sign-in was in progress. Try again.',
+  github_account_connected_to_another_user: 'That GitHub account is already connected to another AIO user.',
+  access_denied: 'GitHub authorization was cancelled.',
+  missing_code: 'GitHub did not return an authorization code.',
+}
+
+/** The signed-in user's own GitHub App connection (tokens never reach the browser). */
+function GitHubConnection() {
+  const [state, setState] = useState(null)
+  const [installs, setInstalls] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(() => {
+    const n = sessionStorage.getItem('aio.github.notice')
+    sessionStorage.removeItem('aio.github.notice')
+    if (!n) return null
+    return n === 'connected' ? { ok: true, text: 'GitHub connected.' }
+      : { ok: false, text: GITHUB_REASONS[n.slice(6)] || 'GitHub connection failed. Try again.' }
+  })
+  const load = () => api('/api/github/connection').then(s => {
+    setState(s)
+    if (s.status === 'CONNECTED') api('/api/github/installations').then(setInstalls).catch(() => setInstalls([]))
+  }).catch(() => setState({ configured: false }))
+  useEffect(() => { load() }, [])
+  if (!state) return null
+  async function connect() {
+    setBusy(true)
+    try { const { url } = await api('/api/github/connection/start', { method: 'POST' }); window.location.assign(url) }
+    catch (e) { setNotice({ ok: false, text: e.message || 'Could not start GitHub sign-in.' }); setBusy(false) }
+  }
+  async function disconnect() {
+    if (!window.confirm('Disconnect GitHub? AIO stops using your GitHub access. Projects, builds and deployments stay as they are.')) return
+    setBusy(true)
+    try { setState(await api('/api/github/connection', { method: 'DELETE' })); setInstalls(null); setNotice({ ok: true, text: 'GitHub disconnected.' }) }
+    catch (e) { setNotice({ ok: false, text: e.message || 'Could not disconnect.' }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="profile-github">
+      <h3><Icon name="github" size={15} /> GitHub</h3>
+      {notice && <p className={notice.ok ? 'profile-github-ok' : 'error'} role="status">{notice.text}</p>}
+      {!state.configured ? <p className="muted">GitHub connections are not set up on this AIO.</p>
+        : state.status === 'CONNECTED' ? <>
+          <p>Connected as <strong>@{state.login}</strong></p>
+          {installs && (installs.length === 0
+            ? <p className="muted">The AIO app is not installed on any of your accounts yet.</p>
+            : <ul className="profile-github-installs">{installs.map(i =>
+                <li key={i.id}>{i.accountLogin} <span className="muted">· {i.repositorySelection === 'all' ? 'all repositories' : 'selected repositories'}{i.suspended ? ' · suspended' : ''}</span></li>)}</ul>)}
+          <div className="profile-github-actions">
+            {state.installUrl && <a className="btn small" href={state.installUrl} target="_blank" rel="noreferrer">Install on an account</a>}
+            <button type="button" className="btn small ghost" disabled={busy} onClick={disconnect}>Disconnect</button>
+          </div>
+        </> : <>
+          <p className="muted">{state.status === 'REVOKED' ? 'Access was revoked or expired on GitHub. Connect again to use your repositories.'
+            : 'Connect your GitHub account to use your own repositories. Optional: AIO works without it.'}</p>
+          <button type="button" className="btn small" disabled={busy} onClick={connect}><Icon name="github" size={14} />Connect GitHub</button>
+        </>}
+    </div>
+  )
 }

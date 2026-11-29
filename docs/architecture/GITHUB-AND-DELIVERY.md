@@ -1,6 +1,6 @@
 # User GitHub connections and independent build/deployment flows
 
-**Status:** target architecture; independent delivery implementation in progress, user GitHub connection work pending. **Date:** 2026-11-13. See [implementation status and activation](IMPLEMENTATION.md).
+**Status:** target architecture; independent delivery implemented and off (`AIO_INDEPENDENT_DELIVERY`); **stage 1 (user GitHub App connections) implemented** (V18, off until configured: [setup](../GITHUB-APP-SETUP.md)); stages 2 and 5 pending. **Updated:** 2026-11-29. See [implementation status and activation](IMPLEMENTATION.md).
 
 This extends the [architecture plan](README.md). Users should be able to connect GitHub, create a repository in their own account or an authorized organization, select an existing repository, and build it through AIO. GitHub integration is optional for AIO sign-in. Tekton remains the initial build engine and Argo CD remains the deployment engine, with a durable release contract between them.
 

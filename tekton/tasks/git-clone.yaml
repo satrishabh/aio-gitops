@@ -25,7 +25,7 @@ spec:
       description: 12-char commit SHA used as image tag
   steps:
     - name: clone
-      image: alpine/git:2.45.2
+      image: alpine/git:2.45.2@sha256:16ad8e788e1d3b0c30f18da8dde5c0ace3b187445a62d8af893b003ca1e70592
       workingDir: $(workspaces.source.path)
       securityContext:
         runAsNonRoot: true

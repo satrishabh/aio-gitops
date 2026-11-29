@@ -1,10 +1,35 @@
-# Kyverno v1.19.2 (chart 3.9.2) for a small cluster: one replica per controller.
-# For production availability raise admissionController.replicas to 3.
+# Kyverno v1.19.2 (chart 3.9.2), sized for the small AKS cluster (docs/architecture/SUPPLY-CHAIN.md, "Capacity").
+# AIO uses Kyverno only to verify image signatures: the admission controller checks Pods, the reports controller
+# writes the PolicyReports that Audit mode is read from. The background (mutate/generate existing resources) and
+# cleanup controllers are not used, so they are off.
 admissionController:
   replicas: 1
-backgroundController:
-  replicas: 1
-cleanupController:
-  replicas: 1
+  container:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 384Mi}
+  # Prefer the spot node: the regular node is near its requests. While this pod is away (spot reclaim, restart) the
+  # policy fails open (failurePolicy Ignore), so Pods still start, unchecked; see "Moving to Deny" for Fail.
+  tolerations:
+    - {key: kubernetes.azure.com/scalesetpriority, operator: Equal, value: spot, effect: NoSchedule}
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions: [{key: kubernetes.azure.com/scalesetpriority, operator: In, values: [spot]}]
 reportsController:
   replicas: 1
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  tolerations:
+    - {key: kubernetes.azure.com/scalesetpriority, operator: Equal, value: spot, effect: NoSchedule}
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions: [{key: kubernetes.azure.com/scalesetpriority, operator: In, values: [spot]}]
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false

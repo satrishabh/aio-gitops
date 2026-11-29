@@ -17,7 +17,7 @@ spec:
         type: DirectoryOrCreate
   steps:
     - name: download
-      image: aquasec/trivy:0.54.1
+      image: aquasec/trivy:0.54.1@sha256:e654e95e0753d2daeb4d5b1c2791eee6a1262c7e002770511d773c02a898c73b
       env:
         - name: TRIVY_CACHE_DIR
           value: /cache

@@ -233,8 +233,7 @@ public class OnboardingWorkflow {
 
     /** 30 s, 1 min, 2 min, ... capped at {@code max-retry}. */
     Duration backoff(int attempts) {
-        Duration d = firstRetry.multipliedBy(1L << Math.min(Math.max(attempts - 1, 0), 20));
-        return d.compareTo(maxRetry) > 0 ? maxRetry : d;
+        return OperationSupport.backoff(firstRetry, maxRetry, attempts);
     }
 
     // ------------------------------------------------------------------ worker
@@ -243,8 +242,7 @@ public class OnboardingWorkflow {
     public void resumeDue() {
         if (!workersEnabled) return;
         Instant now = Instant.now();
-        for (Operation due : operations.findDue(now, PageRequest.of(0, 10))) {
-            if (!TYPE.equals(due.type)) continue;
+        for (Operation due : operations.findDue(TYPE, now, PageRequest.of(0, 10))) {
             if (operations.claim(due.id, due.version, now, now.plus(lease)) != 1) continue; // someone else has it
             Operation claimed = operations.findById(due.id).orElse(null);
             if (claimed == null) continue;
@@ -280,6 +278,13 @@ public class OnboardingWorkflow {
             throw new IllegalStateException("onboarding is running right now");
         Result r = run(operations.findById(op.id).orElseThrow());
         return r.onboarding();
+    }
+
+    /** True while an onboarding attempt holds its lease: deleting now could race with it recreating resources. */
+    public boolean inProgress(Long projectId) {
+        return operations.findFirstByProjectIdAndTypeOrderByIdDesc(projectId, TYPE)
+                .filter(op -> Operation.RUNNING.equals(op.status) && op.leaseUntil != null && op.leaseUntil.isAfter(Instant.now()))
+                .isPresent();
     }
 
     // ------------------------------------------------------------------ read model
@@ -322,15 +327,11 @@ public class OnboardingWorkflow {
         return projects.findById(op.projectId).map(p -> p.name).orElse("project " + op.projectId);
     }
 
-    /** Short, single-line and without response bodies, which can be long or quote request data. */
     static String describe(Exception e) {
-        if (e instanceof org.springframework.web.client.RestClientResponseException r)
-            return truncate(("HTTP " + r.getStatusCode().value() + " " + (r.getStatusText() == null ? "" : r.getStatusText())).trim(), 300);
-        String msg = e.getMessage() == null ? "" : e.getMessage().lines().findFirst().orElse("");
-        return truncate(e.getClass().getSimpleName() + (msg.isBlank() ? "" : ": " + msg), 300);
+        return OperationSupport.describe(e);
     }
 
     private static String truncate(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max);
+        return OperationSupport.truncate(s, max);
     }
 }

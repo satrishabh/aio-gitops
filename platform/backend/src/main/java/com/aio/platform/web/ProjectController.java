@@ -194,7 +194,8 @@ public class ProjectController {
                                       @AuthenticationPrincipal OAuth2User user) {
         Project p = projects.findById(id).orElseThrow();
         if (req == null || !p.name.equals(req.confirmName())) throw new IllegalArgumentException("type the project name to confirm");
-        return Map.of("deleted", p.name, "warnings", projectService.delete(p, Me.login(user)));
+        var result = projectService.delete(p, Me.login(user));
+        return Map.of("deleted", p.name, "warnings", result.warnings(), "cleanup", result.cleanup());
     }
 
     /**

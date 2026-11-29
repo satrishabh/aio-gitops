@@ -579,7 +579,8 @@ function DangerZone({ p, btn, run, onDeleted }) {
       <p className="muted" style={{ marginTop: 0 }}>
         Deletes the Argo CD apps and this project's release from the shared <code>dev</code>, <code>staging</code> and{' '}
         <code>prod</code> namespaces (other projects are untouched), the GitOps values files, the GitHub webhook and all run
-        history. Registry images are kept.
+        history. Registry images are kept. If a system is unreachable, its cleanup is retried in the background and the
+        name stays reserved until it finishes.
       </p>
       <label>Type <code>{p.name}</code> to confirm
         <input value={confirmName} onChange={e => setConfirmName(e.target.value)} style={{ maxWidth: 360 }} autoComplete="off" spellCheck="false" />
@@ -587,7 +588,9 @@ function DangerZone({ p, btn, run, onDeleted }) {
       <button {...btn('delete', 'btn danger')} disabled={confirmName !== p.name || btn('delete').disabled}
         onClick={async () => {
           const r = await run('delete', () => api(`/api/projects/${p.id}`, { method: 'DELETE', body: { confirmName } }),
-            r => r.warnings?.length ? `Deleted ${r.deleted} with warnings: ${r.warnings.join('; ')}` : `Deleted ${r.deleted}`)
+            r => r.cleanup?.status && r.cleanup.status !== 'SUCCEEDED'
+              ? `Deleted ${r.deleted}. Some cleanup failed and is retried automatically: ${r.warnings.join('; ')}`
+              : r.warnings?.length ? `Deleted ${r.deleted} with warnings: ${r.warnings.join('; ')}` : `Deleted ${r.deleted}`)
           if (r) onDeleted()
         }}><Icon name="trash" size={14} />Delete {p.name}</button>
     </div>

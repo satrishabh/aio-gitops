@@ -5,6 +5,9 @@
 #
 # Rule of thumb: every namespace denies ingress by default; Traefik (namespace aio-ingress)
 # may reach web workloads; only app namespaces and backup jobs may reach PostgreSQL.
+# In dev/staging/prod, pods with an aio.platform/tenant label accept only their own tenant (plus Traefik).
+# Switching from the former allow-ingress-controller-and-same-namespace: apply this file, then delete that policy
+# (docs/TENANT-ISOLATION.md, phase 2).
 # ------------------------------------------------------------------ dev / staging / prod
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -13,13 +16,24 @@ spec: {podSelector: {}, policyTypes: [Ingress]}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: allow-ingress-controller-and-same-namespace, namespace: dev}
+metadata: {name: allow-ingress-controller, namespace: dev}
 spec:
   podSelector: {}
   policyTypes: [Ingress]
   ingress:
     - from:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: aio-ingress}}
+---
+# Same-namespace traffic only to pods without a tenant; tenant pods are reached by their own tenant through the
+# chart's <app>-same-tenant policy (docs/TENANT-ISOLATION.md)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-same-namespace-untenanted, namespace: dev}
+spec:
+  podSelector: {matchExpressions: [{key: aio.platform/tenant, operator: DoesNotExist}]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
         - podSelector: {}
 ---
 apiVersion: networking.k8s.io/v1
@@ -29,13 +43,24 @@ spec: {podSelector: {}, policyTypes: [Ingress]}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: allow-ingress-controller-and-same-namespace, namespace: staging}
+metadata: {name: allow-ingress-controller, namespace: staging}
 spec:
   podSelector: {}
   policyTypes: [Ingress]
   ingress:
     - from:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: aio-ingress}}
+---
+# Same-namespace traffic only to pods without a tenant; tenant pods are reached by their own tenant through the
+# chart's <app>-same-tenant policy (docs/TENANT-ISOLATION.md)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-same-namespace-untenanted, namespace: staging}
+spec:
+  podSelector: {matchExpressions: [{key: aio.platform/tenant, operator: DoesNotExist}]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
         - podSelector: {}
 ---
 apiVersion: networking.k8s.io/v1
@@ -45,13 +70,24 @@ spec: {podSelector: {}, policyTypes: [Ingress]}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: allow-ingress-controller-and-same-namespace, namespace: prod}
+metadata: {name: allow-ingress-controller, namespace: prod}
 spec:
   podSelector: {}
   policyTypes: [Ingress]
   ingress:
     - from:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: aio-ingress}}
+---
+# Same-namespace traffic only to pods without a tenant; tenant pods are reached by their own tenant through the
+# chart's <app>-same-tenant policy (docs/TENANT-ISOLATION.md)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-same-namespace-untenanted, namespace: prod}
+spec:
+  podSelector: {matchExpressions: [{key: aio.platform/tenant, operator: DoesNotExist}]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
         - podSelector: {}
 # ------------------------------------------------------------------ aio-platform
 ---

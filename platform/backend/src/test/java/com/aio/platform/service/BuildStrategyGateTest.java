@@ -106,7 +106,7 @@ class BuildStrategyGateTest {
         AuditService audit = mock(AuditService.class);
         ProjectService service = new ProjectService(projects, mock(GitHubClient.class), mock(GitOpsService.class),
                 mock(ArgoCdService.class), mock(ClusterService.class), audit, mock(AppProperties.class),
-                mock(DomainService.class), mock(RunService.class), mock(RegistryConnections.class));
+                mock(DomainService.class), mock(RegistryConnections.class));
         service.switches = switches;
         Project p = new Project();
         p.name = "shop";

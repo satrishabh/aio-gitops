@@ -70,3 +70,5 @@ nodeSelector:
 # 23:00-08:00 every day, Postgres and Keycloak included). Label on the Deployment only, so no restart.
 labels:
   kube-green.dev/exclude: "true"
+# Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
+tenant: scalesafe

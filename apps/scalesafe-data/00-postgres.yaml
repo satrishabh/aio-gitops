@@ -56,7 +56,7 @@ spec:
   selector: { matchLabels: { app.kubernetes.io/name: scalesafe-postgres } }
   template:
     metadata:
-      labels: { app.kubernetes.io/name: scalesafe-postgres, app.kubernetes.io/part-of: scalesafe }
+      labels: { app.kubernetes.io/name: scalesafe-postgres, app.kubernetes.io/part-of: scalesafe, aio.platform/tenant: scalesafe }
     spec:
       securityContext: { runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, seccompProfile: { type: RuntimeDefault } }
       containers:

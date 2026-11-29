@@ -17,3 +17,5 @@ env: []
 resources:
   requests: { cpu: "10m", memory: "16Mi" }
   limits: { cpu: "100m", memory: "64Mi" }
+# Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
+tenant: scalesafe

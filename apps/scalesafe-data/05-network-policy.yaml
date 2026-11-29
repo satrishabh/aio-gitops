@@ -1,0 +1,16 @@
+# Tenant isolation (docs/TENANT-ISOLATION.md): ScaleSafe's Postgres and Keycloak accept traffic from ScaleSafe pods
+# (aio.platform/tenant=scalesafe) in this namespace. Traefik reaches Keycloak through the namespace-wide policy.
+# NetworkPolicies add up: this changes nothing until the namespace stops allowing every pod in it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scalesafe-data-same-tenant
+  labels: { app.kubernetes.io/part-of: scalesafe, aio.platform/tenant: scalesafe }
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [scalesafe-postgres, scalesafe-keycloak] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { aio.platform/tenant: scalesafe } }

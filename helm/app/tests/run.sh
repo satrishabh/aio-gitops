@@ -41,4 +41,10 @@ if helm template demo "$chart" --namespace dev -f "$bad" > /dev/null 2>&1; then
   echo "a reserved label key rendered without an error" >&2
   fail=1
 fi
+# A tenant must be a DNS label (it becomes a label value and a NetworkPolicy selector)
+printf 'image:\n  repository: x\n  tag: "1"\ntenant: Bad_Tenant\n' > "$bad"
+if helm template demo "$chart" --namespace dev -f "$bad" > /dev/null 2>&1; then
+  echo "an invalid tenant rendered without an error" >&2
+  fail=1
+fi
 exit "$fail"

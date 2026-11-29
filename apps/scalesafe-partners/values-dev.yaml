@@ -31,6 +31,9 @@ env:
     value: "partner-service"
   - name: SCALESAFE_SAGA_BASE_URL
     value: "http://scalesafe-partners"
+  # Submitting an application needs the applicant's mobile number verified in contact-service (OTP).
+  - name: SCALESAFE_CONTACT_BASE_URL
+    value: "http://scalesafe-contact"
   # Retention cleanup (docs/DATA-PROTECTION.md §7a): the dev cluster sleeps 23:00-08:00 IST, so 22:30 IST here.
   - name: SCALESAFE_DATA_PROTECTION_RETENTION_JOB_CRON
     value: "0 30 22 * * *"

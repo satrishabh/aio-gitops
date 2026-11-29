@@ -24,6 +24,8 @@ env:
     value: "https://api.scalesafe.capital/verification"
   - name: SCALESAFE_API_ESIGN
     value: "https://api.scalesafe.capital/esign"
+  - name: SCALESAFE_API_CONTACT
+    value: "https://api.scalesafe.capital/contact"
   - name: SCALESAFE_LEGAL_SITE
     value: "https://scalesafe.capital" # footer legal links; production leaves this unset (scalesafe.co.in)
   - name: SCALESAFE_ADMIN_SITE

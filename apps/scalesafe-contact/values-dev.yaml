@@ -12,11 +12,29 @@ imagePullSecrets:
 containerPort: 8080
 envFrom:
   - secretRef:
-      # SPRING_DATASOURCE_URL/_USERNAME/_PASSWORD (schema and role `contact`), SCALESAFE_SECURITY_ISSUER and
-      # SCALESAFE_SECURITY_JWKS_URI. No Keycloak client secret: contact-service makes no outbound service calls.
+      # SPRING_DATASOURCE_URL/_USERNAME/_PASSWORD (schema and role `contact`), SCALESAFE_SECURITY_ISSUER,
+      # SCALESAFE_SECURITY_JWKS_URI, SCALESAFE_SECURITY_TOKEN_URI and the Keycloak client secret
+      # (SCALESAFE_SECURITY_CLIENT_SECRET of client `contact-service`: it completes the dpdp-erasure step).
       # Created in-cluster, never in git. A real SMS provider later adds its API key and DLT ids here.
       name: scalesafe-contact-runtime
+  # Personal-data keys of THIS service (docs/DATA-PROTECTION.md §4): SCALESAFE_PII_KEK_LOCAL_KEYS,
+  # SCALESAFE_PII_KEK_LOCAL_CURRENT_KEY_ID, SCALESAFE_PII_BLIND_INDEX_KEY. Created in-cluster by
+  # deploy/infra/create_pii_secrets.py, never in git, never shared with another service. No start without it.
+  - secretRef:
+      name: scalesafe-contact-pii
 env:
+  # dev/preview: KEK from the Secret above. Production: azure-key-vault + SCALESAFE_PII_KEK_AZURE_KEY_ID +
+  # SCALESAFE_PII_REQUIRE_KMS=true + workload identity (docs/DATA-PROTECTION.md §4).
+  - name: SCALESAFE_PII_KEK_PROVIDER
+    value: "local"
+  - name: SCALESAFE_SECURITY_CLIENT_ID
+    value: "contact-service"
+  - name: SCALESAFE_SAGA_ORCHESTRATOR_URL
+    value: "http://scalesafe-orchestrator"
+  - name: SCALESAFE_SAGA_SERVICE_NAME
+    value: "contact-service"
+  - name: SCALESAFE_SAGA_BASE_URL
+    value: "http://scalesafe-contact"
   - name: JAVA_TOOL_OPTIONS
     value: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
   - name: SCALESAFE_CORS_ALLOWED_ORIGINS

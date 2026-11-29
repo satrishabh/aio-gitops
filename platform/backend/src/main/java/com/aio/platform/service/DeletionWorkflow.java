@@ -255,10 +255,13 @@ public class DeletionWorkflow {
             op.attempts = 0;
             op.finishedAt = null;
         }
-        if (Operation.RETRY_SCHEDULED.equals(op.status)) op.nextAttemptAt = now;
+        // due slightly in the past: the database rounds timestamps to microseconds, so "now" could be stored
+        // a fraction later than the instant the claim compares against
+        if (Operation.RETRY_SCHEDULED.equals(op.status)) op.nextAttemptAt = now.minusSeconds(1);
         op = operations.saveAndFlush(op);
         audit.record(actor, "project.delete.retry-now", op.resourceName, "attempt " + (op.attempts + 1));
-        if (operations.claim(op.id, op.version, now, now.plus(lease)) != 1)
+        Instant claimAt = Instant.now();
+        if (operations.claim(op.id, op.version, claimAt, claimAt.plus(lease)) != 1)
             throw new IllegalStateException("cleanup is running right now");
         return run(operations.findById(op.id).orElseThrow()).cleanup();
     }

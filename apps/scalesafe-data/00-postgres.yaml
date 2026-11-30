@@ -31,6 +31,9 @@ data:
     CREATE ROLE esign LOGIN PASSWORD '${PW_ESIGN}';
     CREATE SCHEMA esign AUTHORIZATION esign;
     ALTER ROLE esign SET search_path = esign;
+    CREATE ROLE contact LOGIN PASSWORD '${PW_CONTACT}';
+    CREATE SCHEMA contact AUTHORIZATION contact;
+    ALTER ROLE contact SET search_path = contact;
     REVOKE ALL ON SCHEMA public FROM PUBLIC;
     CREATE ROLE keycloak LOGIN PASSWORD '${PW_KEYCLOAK}';
     CREATE DATABASE keycloak OWNER keycloak;
@@ -49,7 +52,8 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: scalesafe-postgres
-  labels: { app.kubernetes.io/name: scalesafe-postgres, app.kubernetes.io/part-of: scalesafe }
+  # Excluded from kube-green's night sleep (30-night-schedule.yaml): the platform's data tier stays up.
+  labels: { app.kubernetes.io/name: scalesafe-postgres, app.kubernetes.io/part-of: scalesafe, kube-green.dev/exclude: "true" }
 spec:
   serviceName: scalesafe-postgres
   replicas: 1
@@ -64,6 +68,10 @@ spec:
           # Pinned (was the floating 17-alpine). Runs as uid 70, so the entrypoint never uses gosu (its Go stdlib
           # CVEs are not reachable here); read-only root with /tmp and the socket directory as emptyDirs.
           image: postgres:17.12-alpine
+          # TCP keepalive: a client that vanished (a pod on a reclaimed spot VM) is detected in about 90 s
+          # (60 s idle + 3 probes 10 s apart) instead of the kernel's ~2 h, so its connections stop counting
+          # against max_connections (2026-11-30: 60 dead connections kept clients and esign from starting).
+          args: [-c, tcp_keepalives_idle=60, -c, tcp_keepalives_interval=10, -c, tcp_keepalives_count=3]
           ports: [{ name: postgres, containerPort: 5432 }]
           env:
             - { name: POSTGRES_DB, value: scalesafe }

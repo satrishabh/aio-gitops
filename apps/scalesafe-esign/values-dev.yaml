@@ -5,7 +5,7 @@ nameOverride: scalesafe-esign
 replicaCount: 1
 image:
   repository: ghcr.io/satrishabh/scalesafe-esign
-  tag: "67e5a26c84f0"
+  tag: "01ee8b99ae60"
 imagePullSecrets:
   - name: ghcr-pull
 containerPort: 8080

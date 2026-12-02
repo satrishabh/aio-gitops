@@ -1,4 +1,4 @@
-# app	repository	commit (what runs on AKS on 2026-12-03, from AIO's ci_runs)	dockerfile	context
+# app	repository	commit (what runs on AKS on 2026-12-03, from AIO's ci_runs)	dockerfile	context	pre-build (optional: image|command, run in the source)
 aio-platform	satrishabh/aio-gitops	main	platform/Dockerfile	platform
 user-profile-manager	satrishabh/user-profile-manager	d5cd7e4d71801122e63fd8cd74127d805f6c1f49	Dockerfile	.
 sarvaikam	satrishabh/sarvaikam	0bee3f3507d00b857688c38fffd9c42cf39612c9	Dockerfile	.
@@ -6,4 +6,4 @@ sarvaikam-home	satrishabh/sarvaikam	bfb0ae00279151e2dae1fa151ebf5175ace63700	web
 sarvaika-blog	satrishabh/blog	4795c5fa9bff	Dockerfile	.
 blog	satrishabh/blog	d2406d1f5c2f966adaa855251d16af4ccfd418f6	Dockerfile	.
 sample-app	satrishabh/sample-app	d73f307e781d63027f427632b5b675f3045e3c60	Dockerfile	.
-checkaccess	Pradeep-216634/patient-management-service	a0c83c1711fc2d78c7a4074e0817e99bb4da4ec7	Dockerfile	.
+checkaccess	Pradeep-216634/patient-management-service	a0c83c1711fc2d78c7a4074e0817e99bb4da4ec7	Dockerfile	.	maven:3.9-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320|mvn -q -B -DskipTests package

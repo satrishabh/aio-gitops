@@ -18,7 +18,7 @@ lock="$here/images.lock"; touch "$lock"
 
 docker buildx inspect aio-multiarch >/dev/null 2>&1 || docker buildx create --name aio-multiarch --driver docker-container >/dev/null
 only=" $* "
-while IFS=$'\t' read -r app repo commit dockerfile context; do
+while IFS=$'\t' read -r app repo commit dockerfile context prebuild; do
   case "$app" in ''|'#'*) continue ;; esac
   [ -z "${*}" ] || [[ "$only" == *" $app "* ]] || continue
   echo "==> $app ($repo @ ${commit:0:12})"
@@ -26,6 +26,10 @@ while IFS=$'\t' read -r app repo commit dockerfile context; do
   git clone -q --filter=blob:none "https://github.com/$repo.git" "$src"
   git -C "$src" checkout -q "$commit"
   full="$(git -C "$src" rev-parse HEAD)"
+  if [ -n "${prebuild:-}" ]; then   # e.g. a Dockerfile that copies a jar built beforehand (checkaccess)
+    echo "    pre-build: ${prebuild#*|}"
+    docker run --rm -v "$src:/src" -w /src "${prebuild%%|*}" sh -c "${prebuild#*|}"
+  fi
   tag="${full:0:12}-multiarch"
   docker buildx build --builder aio-multiarch --platform "$platforms" \
     -f "$src/$dockerfile" "$src/$context" \

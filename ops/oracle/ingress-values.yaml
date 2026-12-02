@@ -1,0 +1,35 @@
+# Traefik on the Oracle core (k3s). Same chart as AKS (traefik 42.4.0), IngressClass aio-core.
+# k3s ServiceLB (klipper) binds the LoadBalancer Service to ports 80/443 on the VM itself: no cloud load balancer.
+# No Sablier plugin: the core is free (Always Free), so AIO, Argo CD and Tekton never sleep.
+#   helm upgrade --install aio-ingress traefik --repo https://traefik.github.io/charts --version 42.4.0 \
+#     -n aio-ingress --create-namespace -f ops/oracle/ingress-values.yaml
+deployment:
+  replicas: 1
+priorityClassName: aio-critical
+service:
+  spec:
+    type: LoadBalancer
+    externalTrafficPolicy: Local   # keep the client IP (CrowdSec, rate limits)
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: aio-core
+providers:
+  kubernetesIngress:
+    enabled: true
+    ingressClass: aio-core
+    namespaces: []                 # every namespace: connector UIs and cert-manager HTTP-01 solvers
+  kubernetesCRD:
+    enabled: true
+    allowExternalNameServices: false
+    namespaces: [aio-ingress, aio-validation, dev, staging, prod, aio-platform, argocd]
+  kubernetesGateway:
+    enabled: false
+ingressRoute:
+  dashboard:
+    enabled: false
+api:
+  dashboard: false
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 500m, memory: 256Mi}

@@ -1,0 +1,174 @@
+# PostgreSQL 18.7 for the Oracle core (AIO, Keycloak, Learn, blog databases). Same names as on AKS
+# (namespace aio-validation, service postgres-rehearsal), so DB_URLs and app trust stores keep working.
+# Changes from ops/portable/azure-postgres-rehearsal.yaml: k3s local-path storage instead of an Azure disk; the
+# multi-arch postgres:18.7-bookworm index (same Debian 12 base as on AKS) instead of an amd64-only digest; 8 GiB.
+# TLS: the CA from azure-postgres-tls-ca.yaml. Restore the CA Secret (postgres-internal-ca) from the backup BEFORE
+# applying, so certificates chain to the CA the apps already trust.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: postgres-rehearsal-selfsigned
+  namespace: aio-validation
+spec:
+  selfSigned: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-rehearsal-auth
+  namespace: aio-validation
+data:
+  pg_hba.conf: |
+    local all all trust
+    hostnossl all all all reject
+    hostssl all all all scram-sha-256
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-rehearsal
+  namespace: aio-validation
+spec:
+  clusterIP: None
+  selector: {app: postgres-rehearsal}
+  ports:
+    - {name: postgres, port: 5432, targetPort: postgres}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-rehearsal
+  namespace: aio-validation
+spec:
+  serviceName: postgres-rehearsal
+  replicas: 1
+  selector:
+    matchLabels: {app: postgres-rehearsal}
+  template:
+    metadata:
+      labels: {app: postgres-rehearsal}
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: aio-critical
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+          args:
+            - '-c'
+            - ssl=on
+            - '-c'
+            - ssl_cert_file=/etc/postgres-tls/tls.crt
+            - '-c'
+            - ssl_key_file=/etc/postgres-tls/tls.key
+            - '-c'
+            - hba_file=/etc/postgres-auth/pg_hba.conf
+            - '-c'
+            - shared_buffers=64MB
+            - '-c'
+            - max_connections=30
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/18/docker}
+            - {name: POSTGRES_USER, value: rehearsal_admin}
+            - {name: POSTGRES_DB, value: rehearsal}
+            - name: POSTGRES_PASSWORD_FILE
+              value: /etc/postgres-password/password
+            - {name: POSTGRES_INITDB_ARGS, value: '--auth-host=scram-sha-256 --auth-local=trust'}
+          ports:
+            - {name: postgres, containerPort: 5432}
+          readinessProbe:
+            exec:
+              command: [pg_isready, '-U', rehearsal_admin, '-d', rehearsal]
+            initialDelaySeconds: 5
+          startupProbe:
+            exec:
+              command: [pg_isready, '-U', rehearsal_admin, '-d', rehearsal]
+            failureThreshold: 30
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+            - {name: tls, mountPath: /etc/postgres-tls, readOnly: true}
+            - {name: password, mountPath: /etc/postgres-password, readOnly: true}
+            - {name: auth, mountPath: /etc/postgres-auth, readOnly: true}
+      volumes:
+        - name: tls
+          secret:
+            secretName: postgres-rehearsal-tls
+            defaultMode: 0440
+        - name: password
+          secret:
+            secretName: postgres-rehearsal-admin
+            defaultMode: 0440
+        - name: auth
+          configMap:
+            name: postgres-rehearsal-auth
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests: {storage: 8Gi}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: postgres-internal-ca
+  namespace: aio-validation
+spec:
+  isCA: true
+  secretName: postgres-internal-ca
+  commonName: AIO PostgreSQL internal CA
+  subject:
+    organizations: [AIO]
+  duration: 87600h      # 10 years
+  renewBefore: 8760h    # renew in year 9; trust bundle must be updated then
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    name: postgres-rehearsal-selfsigned
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: postgres-ca
+  namespace: aio-validation
+spec:
+  ca:
+    secretName: postgres-internal-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: postgres-rehearsal-server
+  namespace: aio-validation
+spec:
+  secretName: postgres-rehearsal-tls
+  commonName: postgres-rehearsal.aio-validation.svc.cluster.local
+  subject:
+    organizations: [AIO rehearsal]
+  duration: 2160h       # 90 days
+  renewBefore: 720h     # renew 30 days early; nightly reload picks it up
+  dnsNames:
+    - postgres-rehearsal
+    - postgres-rehearsal.aio-validation.svc
+    - postgres-rehearsal.aio-validation.svc.cluster.local
+  privateKey:
+    algorithm: RSA
+    size: 2048
+  issuerRef:
+    name: postgres-ca
+    kind: Issuer

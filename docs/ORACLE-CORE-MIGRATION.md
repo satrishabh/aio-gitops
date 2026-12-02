@@ -17,9 +17,19 @@
 **What moves:** AIO, Argo CD, Tekton, cert-manager, PostgreSQL (all databases), the login Keycloak
 (user-profile-manager, dev + staging), Learn (`sarvaikam`), the homepage (`sarvaikam-home`), both blogs
 (`sarvaika-blog` on blog.sarvaikam.com, AIO project `blog`), and the sandbox apps.
-**What does not:** ScaleSafe (all `scalesafe-*` projects and `scalesafe-data`); leftovers from the GCP move in
-`aio-validation` (`sarvaikam-home`, `sarvaikam-learn`, `transition-edge`: no live route points at them, confirm and
-let them go); Sablier and the Azure webhook buffer; CrowdSec (re-enable from Connectors later if wanted).
+**What does not:** ScaleSafe (all `scalesafe-*` projects and `scalesafe-data`); Sablier and the Azure webhook buffer;
+CrowdSec (re-enable from Connectors later if wanted); `www.sarvaikam.com` (Hostinger CDN, outside the cluster); and
+three GCP-to-Azure transition workloads in `aio-validation`, verified on AKS on 2026-12-03 as no longer serving:
+
+| Workload | Built for (14 Nov 2026, docs/TRANSITION-DOMAINS-LIVE.md) | On AKS now |
+|---|---|---|
+| `transition-edge` | proxy forwarding learn/profile/blog/app to the GCP ingress during the move | 0 replicas; GCP decommissioned 15 Nov |
+| `sarvaikam-learn` | isolated Learn rehearsal on snapshot data, cut off from production identity | 0 replicas; Learn runs as `dev/sarvaikam` |
+| `sarvaikam-home` | static homepage on Azure during the move | 0 replicas; homepage runs as `dev/sarvaikam-home` |
+
+No Ingress, IngressRoute or ExternalName points at them. The live sites, traced on AKS the same day: sarvaikam.com
+-> `dev/sarvaikam-home`, learn -> `dev/sarvaikam`, profile -> `dev/user-profile-manager`, blog -> `dev/sarvaika-blog`,
+app -> `aio-platform/aio-platform`, argocd -> `argocd/argocd-server`; all resolve to the AKS IP, none to GCP.
 
 ## 2. Why images are rebuilt
 

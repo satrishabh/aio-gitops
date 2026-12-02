@@ -1,7 +1,7 @@
 # Moving AIO from Azure (AKS) to an Oracle Cloud Always Free core
 
 **Status:** kit ready (`ops/oracle/`), not yet run. Prepared 2026-12-03 because the Azure subscription is retiring.
-**Scope:** everything except ScaleSafe. ScaleSafe moves later (AWS phase), from the same backup.
+**Scope:** everything except ScaleSafe, which has its own, separate migration plan (not covered here).
 
 ## 1. Target
 
@@ -48,8 +48,7 @@ already multi-arch. After the move, AIO's own Tekton builds natively on the arm6
   counts outside `aio_platform`).
 - `secrets-*.json`, `configmaps-*.json`: runtime secrets, DB trust, Argo CD SSO (83 Secrets, 31 ConfigMaps).
 - `gcp-archive/`: the verified GCP archive from Azure Blob (15/15 SHA-256 OK).
-- **Still to take:** ScaleSafe's database (asleep 23:00-08:00 IST); dump it in the day:
-  `kubectl -n dev exec scalesafe-postgres-0 -- pg_dumpall -U <POSTGRES_USER> | gzip > .../scalesafe-postgres-dumpall.sql.gz`.
+- ScaleSafe is not in this backup set: its data (`dev/scalesafe-postgres`, 8 GiB) is handled by its own migration plan.
 
 ### Step 1. Oracle VM (owner, in the OCI console)
 1. Sign up (home region **Mumbai or Hyderabad**; it cannot be changed) and **upgrade to Pay As You Go**: Always Free
@@ -128,5 +127,5 @@ after cutover would be lost on rollback, so decide within the first hours.
   `kubectl -n aio-validation cp $(kubectl -n aio-validation get pod -l app=postgres-backup -o name | tail -1 | cut -d/ -f2):/backups ./backups`
   (or run a pod mounting `postgres-backups`).
 - Shut down Azure only after a few days on the core and a restore test from a core backup.
-- AWS phase: spot workers join the k3s cluster (WireGuard), Lambda webhook buffer/watchdog/static sites, S3 backups,
-  then ScaleSafe.
+- AWS phase: spot workers join the k3s cluster (WireGuard), Lambda webhook buffer/watchdog/static sites, S3 backups.
+  ScaleSafe follows its own plan.

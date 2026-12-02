@@ -1,7 +1,7 @@
 # Managed by AIO platform - image.tag is updated by CI / promotions
 image:
   repository: ghcr.io/satrishabh/blog
-  tag: "d2406d1f5c2f"
+  tag: "sha256:cdc2510524345cf063eb96656e20136335f34aae959e700cf1bda1e480eb013b"
 # 0 until a real image is deployed (avoids pulling the placeholder tag)
 replicaCount: 0
 imagePullSecrets:

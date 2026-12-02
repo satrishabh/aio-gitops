@@ -1,7 +1,7 @@
 # Managed by AIO platform - image.tag is updated by CI / promotions
 image:
   repository: ghcr.io/satrishabh/sample-app
-  tag: "d73f307e781d"
+  tag: "sha256:bb93c70ed84f11bab70af8aa439bd83ca1d239077ec30f695e0ae9481ef7e1ef"
 replicaCount: 0
 pdb:
   enabled: false

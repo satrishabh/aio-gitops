@@ -7,6 +7,8 @@
 # Needs: docker login ghcr.io with a token that has write:packages, e.g.
 #   gh auth refresh -h github.com -s write:packages && gh auth token | docker login ghcr.io -u satrishabh --password-stdin
 # Usage: bash ops/oracle/rebuild-multiarch.sh [app ...]     (no args = every app in projects.tsv)
+# PUSH=0 builds both architectures without pushing (checks the ARM build and fills the builder cache, so a later
+# push run is fast); nothing is written to images.lock.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 registry="${REGISTRY:-ghcr.io/satrishabh}"
@@ -29,7 +31,9 @@ while IFS=$'\t' read -r app repo commit dockerfile context; do
     -f "$src/$dockerfile" "$src/$context" \
     --label "org.opencontainers.image.source=https://github.com/$repo" \
     --label "org.opencontainers.image.revision=$full" \
-    -t "$registry/$app:$tag" --push --metadata-file "$work/$app.json"
+    -t "$registry/$app:$tag" $([ "${PUSH:-1}" = 0 ] && echo "--output type=cacheonly" || echo "--push") \
+    --metadata-file "$work/$app.json"
+  if [ "${PUSH:-1}" = 0 ]; then echo "    built (not pushed)"; continue; fi
   digest="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['containerimage.digest'])" "$work/$app.json")"
   grep -v "^$app	" "$lock" > "$lock.tmp" || true
   printf '%s\t%s\t%s\t%s\n' "$app" "$registry/$app:$tag" "$digest" "$full" >> "$lock.tmp" && mv "$lock.tmp" "$lock"

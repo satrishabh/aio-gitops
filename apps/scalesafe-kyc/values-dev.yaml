@@ -4,7 +4,7 @@ nameOverride: scalesafe-kyc
 replicaCount: 1 # AIO scales to 1 when it deploys the first scanned image
 image:
   repository: ghcr.io/satrishabh/scalesafe-kyc
-  tag: "17ea34895fba"
+  tag: "60a855a43e80"
 imagePullSecrets:
   - name: ghcr-pull
 containerPort: 8080

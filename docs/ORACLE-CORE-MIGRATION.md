@@ -15,10 +15,11 @@
 | Backups | nightly dump on the cluster; Blob upload **not working** (container empty on 2026-12-02) | same dump job on a local volume; off-site copy by hand until S3 (AWS phase) |
 
 **What moves:** AIO, Argo CD, Tekton, cert-manager, PostgreSQL (all databases), the login Keycloak
-(user-profile-manager, dev + staging), Learn (`sarvaikam`), the homepage (`sarvaikam-home`), both blogs
+(user-profile-manager, dev + staging), the Learn backend (`sarvaikam`, no public route), the homepage (`sarvaikam-home`), both blogs
 (`sarvaika-blog` on blog.sarvaikam.com, AIO project `blog`), and the sandbox apps.
 **What does not:** ScaleSafe (all `scalesafe-*` projects and `scalesafe-data`); Sablier and the Azure webhook buffer;
-CrowdSec (re-enable from Connectors later if wanted); `www.sarvaikam.com` (Hostinger CDN, outside the cluster); and
+CrowdSec (re-enable from Connectors later if wanted); `www.sarvaikam.com` (Hostinger CDN, outside the cluster);
+`learn.sarvaikam.com` (a static site on GitHub Pages from `satrishabh/learn` since 2026-12-03; keep its DNS as is); and
 three GCP-to-Azure transition workloads in `aio-validation`, verified on AKS on 2026-12-03 as no longer serving:
 
 | Workload | Built for (14 Nov 2026, docs/TRANSITION-DOMAINS-LIVE.md) | On AKS now |
@@ -103,7 +104,7 @@ decide separately whether to enable it (its reason is not recorded).
 ### Step 5. Check before DNS (Azure still serves everything)
 Test with the new IP, without touching DNS:
 ```sh
-for h in app.sarvaikam.com learn.sarvaikam.com profile.sarvaikam.com blog.sarvaikam.com sarvaikam.com; do
+for h in app.sarvaikam.com profile.sarvaikam.com blog.sarvaikam.com sarvaikam.com; do
   curl -sk --resolve $h:443:$PUBLIC_IP -o /dev/null -w "$h %{http_code}\n" https://$h/; done
 ```
 Certificates cannot be issued yet (HTTP-01 needs DNS); `-k` skips that. Then in AIO (open
@@ -113,7 +114,7 @@ apps Healthy for every non-ScaleSafe project, Learn and blog sign-in through pro
 ### Step 6. Cutover (short downtime)
 1. Freeze writes on AKS: scale `aio-platform`, `sarvaikam`, `sarvaika-blog`, `user-profile-manager` to 0 in AKS.
 2. Take a final dump on AKS (step 0 command) and re-run `restore-postgres.sh` with it on the core.
-3. Hostinger DNS: point `app`, `learn`, `profile`, `blog`, `argocd`, `@` (sarvaikam.com) of sarvaikam.com at
+3. Hostinger DNS: point `app`, `profile`, `blog`, `argocd`, `@` (sarvaikam.com) of sarvaikam.com at
    `PUBLIC_IP` (short TTL beforehand helps). cert-manager issues certificates once DNS resolves.
 4. GitHub webhooks need no change (same `https://app.sarvaikam.com/api/webhooks/github/<id>`); the Azure buffer is
    simply no longer in front.

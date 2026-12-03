@@ -1,6 +1,7 @@
 # Hand-managed public routes on the Oracle core (the Argo-rendered app routes come from GitOps values).
 # Ported from the live AKS objects on 2026-12-03: native-aio (without the Sablier gate and the webhook-buffer routes,
 # which the always-on core does not need), argocd-server, native-applications. Certificates via cert-manager.
+# learn.sarvaikam.com is not here: since 2026-12-03 it is a static site on GitHub Pages (repo satrishabh/learn).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata: {name: https-redirect, namespace: aio-platform}
@@ -43,13 +44,9 @@ metadata:
 spec:
   ingressClassName: aio-core
   tls:
-    - {hosts: [learn.sarvaikam.com], secretName: tls-learn-sarvaikam-com}
     - {hosts: [profile.sarvaikam.com], secretName: tls-profile-sarvaikam-com}
     - {hosts: [blog.sarvaikam.com], secretName: tls-blog-sarvaikam-com}
   rules:
-    - host: learn.sarvaikam.com
-      http:
-        paths: [{path: /, pathType: Prefix, backend: {service: {name: sarvaikam, port: {number: 80}}}}]
     - host: profile.sarvaikam.com
       http:
         paths: [{path: /, pathType: Prefix, backend: {service: {name: user-profile-manager, port: {number: 80}}}}]

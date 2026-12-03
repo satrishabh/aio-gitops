@@ -5,7 +5,7 @@ nameOverride: scalesafe-app
 replicaCount: 1
 image:
   repository: ghcr.io/satrishabh/scalesafe-app
-  tag: "01ee8b99ae60"
+  tag: "60a855a43e80"
 imagePullSecrets:
   - name: ghcr-pull
 containerPort: 8080

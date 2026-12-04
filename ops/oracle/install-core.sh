@@ -45,6 +45,17 @@ step "k3s ${K3S_VERSION}"
 # - bundled Traefik off: AIO installs its own Traefik (IngressClass aio-core, the same chart as on AKS)
 # - ServiceLB (klipper) stays on: it binds Traefik's LoadBalancer Service to ports 80/443 on this VM
 # - WireGuard flannel: encrypted pod network, so AWS spot workers can join over the internet later
+# - API server advertised on the PRIVATE IP: Oracle NATs the public IP at the gateway (it is not on the NIC), so
+#   with only --node-external-ip the kubernetes Service endpoint becomes the public IP and every pod's call to
+#   10.43.0.1 hairpins out and times out (CoreDNS never ready, local-path and metrics-server crash-loop).
+PRIVATE_IP="$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')"
+[ -n "$PRIVATE_IP" ] || fail "could not find the VM's private IP"
+mkdir -p /etc/rancher/k3s
+want_cfg="$(printf 'node-ip: %s\nadvertise-address: %s\n' "$PRIVATE_IP" "$PRIVATE_IP")"
+if [ "$(cat /etc/rancher/k3s/config.yaml 2>/dev/null)" != "$want_cfg" ]; then
+  printf '%s\n' "$want_cfg" > /etc/rancher/k3s/config.yaml
+  systemctl is-active --quiet k3s && { echo "advertise-address -> $PRIVATE_IP; restarting k3s"; systemctl restart k3s; }
+fi
 if ! command -v k3s >/dev/null || ! k3s --version | grep -q "${K3S_VERSION}"; then
   apt-get install -y -qq wireguard-tools >/dev/null
   curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" sh -s - server \
@@ -57,6 +68,7 @@ if ! command -v k3s >/dev/null || ! k3s --version | grep -q "${K3S_VERSION}"; th
 fi
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 until kubectl get nodes >/dev/null 2>&1; do sleep 3; done
+until kubectl get nodes -o name 2>/dev/null | grep -q .; do sleep 3; done   # the node registers a moment after the API answers
 kubectl wait --for=condition=Ready node --all --timeout=300s
 
 step "Helm ${HELM_VERSION}"

@@ -86,3 +86,12 @@ spec:
     - host: argocd.sarvaikam.com
       http:
         paths: [{path: /, pathType: Prefix, backend: {service: {name: argocd-server, port: {name: https}}}}]
+---
+# The apps' GitOps values say ingress.className: aio-azure (AKS's class) until Azure is gone; this makes Traefik on
+# the core serve them too. Rename the class in apps/*/values-*.yaml to aio-core after AKS is shut down, then delete.
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata:
+  name: aio-azure
+spec:
+  controller: traefik.io/ingress-controller

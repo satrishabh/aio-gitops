@@ -62,6 +62,9 @@ already multi-arch. After the move, AIO's own Tekton builds natively on the arm6
 4. Reserve the public IP (Networking → Reserved public IPs) so it survives a stop/start. Note it as `PUBLIC_IP`.
 
 ### Step 2. Base system (on the VM)
+Runs on the 1 OCPU / 6 GB start size too (about 4.5 GB used with the dev/staging apps that run on AKS today,
+plus 4 GiB swap); resize to 4/24 later (stop, edit shape, start; needs free capacity). The API server is advertised
+on the private IP: Oracle NATs the public IP outside the VM, and advertising it broke every pod's call to the API.
 ```sh
 scp ops/oracle/install-core.sh ubuntu@$PUBLIC_IP:
 ssh ubuntu@$PUBLIC_IP "sudo PUBLIC_IP=$PUBLIC_IP bash install-core.sh"
@@ -87,7 +90,13 @@ export KUBECONFIG=~/.kube/oracle-core.yaml PUBLIC_IP=... BACKUP=~/aio-azure-back
 export AIO_DIGEST=$(awk -F'\t' '$1=="aio-platform"{print $3}' ops/oracle/images.lock)
 bash ops/oracle/bootstrap-platform.sh
 DUMP=$BACKUP/aio-postgres-dumpall.sql.gz bash ops/oracle/restore-postgres.sh
+kubectl --context creative -n argocd get applications.argoproj.io -o json > /tmp/aks-apps.json
+python3 -I ops/oracle/copy-argo-apps.py /tmp/aks-apps.json | kubectl apply -f -   # then sync sarvaikam-dev, sarvaikam-home-dev
 ```
+AIO crash-loops until `restore-postgres.sh` has restored its database role; that is expected, restart it after.
+Argo CD Applications are not in the database: `copy-argo-apps.py` copies the 27 non-ScaleSafe ones from AKS
+re-pointed at `oracle`. The apps' values still say `ingress.className: aio-azure`, so `routes.yaml` adds an
+IngressClass of that name for Traefik on the core (rename in GitOps after AKS is gone).
 The bootstrap refuses to run against anything but an arm64 k3s cluster. It installs the pinned controllers
 (checksums from `ops/portable/controllers.lock.json`), restores 42 Secrets/ConfigMaps (ScaleSafe excluded, TLS
 re-issued except the Postgres CA so app trust stays valid), PostgreSQL, the nightly backup, CI and platform RBAC,

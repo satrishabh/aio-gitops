@@ -10,8 +10,8 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: sarvaikam-home.130.210.102.35.nip.io
-  className: aio-core
+  host: sarvaikam-home.52.140.55.184.nip.io
+  className: aio-azure
   controller: traefik
 env: []
 resources:
@@ -19,4 +19,4 @@ resources:
   limits: { cpu: "500m", memory: "512Mi" }
 blueGreen:
   enabled: true
-  previewHost: sarvaikam-home-preview.130.210.102.35.nip.io
+  previewHost: sarvaikam-home-preview.52.140.55.184.nip.io

@@ -10,8 +10,8 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: user-profile-manager.52.140.55.184.nip.io
-  className: aio-azure
+  host: user-profile-manager.130.210.102.35.nip.io
+  className: aio-core
   controller: traefik
 env:
   - name: KC_DB
@@ -27,4 +27,4 @@ resources:
   limits: { cpu: "1000m", memory: "1024Mi" }
 blueGreen:
   enabled: true
-  previewHost: user-profile-manager-preview.52.140.55.184.nip.io
+  previewHost: user-profile-manager-preview.130.210.102.35.nip.io

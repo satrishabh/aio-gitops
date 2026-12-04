@@ -10,13 +10,13 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: my-react-vite.130.210.102.35.nip.io
+  host: my-react-vite.52.140.55.184.nip.io
   tls: false
   issuer: gts
   forceHttps: true
   externalDns: false
-  className: aio-core
+  className: aio-azure
   controller: traefik
 blueGreen:
   enabled: true
-  previewHost: my-react-vite-preview.130.210.102.35.nip.io
+  previewHost: my-react-vite-preview.52.140.55.184.nip.io

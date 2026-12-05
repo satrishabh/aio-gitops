@@ -1,24 +1,24 @@
 # Managed by AIO platform - image.tag is updated by CI / promotions
 image:
   repository: ghcr.io/satrishabh/sample-app
-  tag: "d73f307e781d"
+  tag: "74590503a015"
 replicaCount: 0
 pdb:
   enabled: false
 ingress:
   enabled: true
-  host: sample-app-dev.52.140.55.184.nip.io
+  host: sample-app-dev.130.210.102.35.nip.io
   tls: false
   issuer: gts
   forceHttps: true
   externalDns: false
-  className: aio-azure
+  className: aio-core
   controller: traefik
 imagePullSecrets:
   - name: ghcr-pull
 scaledDown: true
 spot:
   enabled: true
-  provider: aks           # tolerate the AKS spot pool; pods may land there when the regular node is full
+  provider: aks # tolerate the AKS spot pool; pods may land there when the regular node is full
 # Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
 tenant: sandbox

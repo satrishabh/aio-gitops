@@ -10,15 +10,15 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: docgen.52.140.55.184.nip.io
+  host: docgen.130.210.102.35.nip.io
   tls: false
   issuer: gts
   forceHttps: true
   externalDns: false
-  className: aio-azure
+  className: aio-core
   controller: traefik
 blueGreen:
   enabled: true
-  previewHost: docgen-preview.52.140.55.184.nip.io
+  previewHost: docgen-preview.130.210.102.35.nip.io
 # Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
 tenant: sarvaikam

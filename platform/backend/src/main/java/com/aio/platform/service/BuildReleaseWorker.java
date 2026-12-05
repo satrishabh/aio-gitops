@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.domain.Project;
 import com.aio.platform.repo.CiRunRepo;
@@ -28,6 +29,7 @@ public class BuildReleaseWorker {
         this.runs = runs; this.entities = entities; this.transactions = transactions; this.gitops = gitops;
     }
 
+    @ClusterSingleton("build-release-worker")
     @Scheduled(fixedDelayString = "${app.delivery.poll-ms:5000}")
     public void poll() {
         if (!workersEnabled) return;

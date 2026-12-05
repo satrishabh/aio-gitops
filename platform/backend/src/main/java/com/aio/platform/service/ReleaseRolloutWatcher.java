@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.domain.Project;
 import com.aio.platform.repo.CiRunRepo;
@@ -47,6 +48,7 @@ public class ReleaseRolloutWatcher {
         this.audit = audit;
     }
 
+    @ClusterSingleton("release-rollout-watcher")
     @Scheduled(fixedDelayString = "${app.watch.release-ms:20000}", initialDelayString = "${app.watch.release-initial-ms:30000}")
     public void poll() {
         if (!workersEnabled) return;

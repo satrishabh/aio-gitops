@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.WebhookDelivery;
 import com.aio.platform.repo.WebhookDeliveryRepo;
 import java.security.MessageDigest;
@@ -125,6 +126,7 @@ public class WebhookInbox {
     }
 
     // AIO sleeps when idle and stops at night, so run some time after each start rather than at a fixed hour.
+    @ClusterSingleton("webhook-inbox-cleanup")
     @Scheduled(initialDelayString = "${app.webhooks.inbox-cleanup-initial-ms:600000}",
                fixedDelayString = "${app.webhooks.inbox-cleanup-ms:21600000}")
     public void purgeOld() {

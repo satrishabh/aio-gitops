@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.config.AppProperties;
 import com.aio.platform.domain.Project;
 import com.aio.platform.repo.ProjectRepo;
@@ -55,6 +56,7 @@ public class OrphanAppSweeper {
         this.audit = audit;
     }
 
+    @ClusterSingleton("orphan-app-sweeper")
     @Scheduled(fixedDelayString = "${app.projects.orphan-sweep-ms:3600000}",
                initialDelayString = "${app.projects.orphan-sweep-initial-ms:300000}")
     public void scheduled() {

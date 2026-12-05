@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.domain.RunStep;
 import com.aio.platform.repo.CiRunRepo;
@@ -33,6 +34,7 @@ public class PipelineWatcher {
         this.audit = audit;
     }
 
+    @ClusterSingleton("pipeline-watcher")
     @Scheduled(fixedDelayString = "${app.watch.pipeline-ms:4000}")
     public void poll() {
         if (!workersEnabled) return;

@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.domain.ScanFinding;
 import com.aio.platform.domain.ScanRun;
@@ -52,6 +53,7 @@ public class ScanWatcher {
         this.audit = audit;
     }
 
+    @ClusterSingleton("scan-watcher")
     @Scheduled(fixedDelayString = "${app.watch.scan-ms:4000}")
     public void poll() {
         if (!workersEnabled) return;
@@ -287,6 +289,7 @@ public class ScanWatcher {
     // ------------------------------------------------------------------ pruning
 
     /** Keeps the newest KEEP_RUNS finished scan PipelineRuns; older ones are deleted after archiving step logs. */
+    @ClusterSingleton("scan-cleanup")
     @Scheduled(fixedDelayString = "${app.watch.cleanup-ms:600000}", initialDelayString = "${app.watch.cleanup-initial-ms:120000}")
     public void prune() {
         if (!workersEnabled) return;

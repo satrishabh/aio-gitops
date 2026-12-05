@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.ClusterRecord;
 import io.fabric8.kubernetes.api.model.Secret;
 import java.time.Instant;
@@ -176,6 +177,7 @@ public class ClusterAdminService {
         return environments.save(c);
     }
 
+    @ClusterSingleton("cluster-health")
     @Scheduled(fixedDelayString = "${app.clusters-health.interval-ms:300000}", initialDelayString = "${app.clusters-health.initial-ms:60000}")
     public void checkAll() {
         if (!healthEnabled) return;

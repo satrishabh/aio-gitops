@@ -129,6 +129,13 @@ apps Healthy for every non-ScaleSafe project, Learn and blog sign-in through pro
    simply no longer in front.
 5. Re-run step 5 without `-k`.
 
+Lessons from the 2026-12-05 cutover:
+- Start `user-profile-manager` before AIO: AIO reads the OIDC issuer at startup and restarts until profile answers.
+- Hostinger served the old records with a ~1 h TTL to some resolvers (Oracle's 169.254.169.254, Cloudflare), so
+  cert-manager's HTTP-01 self-check kept hitting AKS. A `kube-system/coredns-custom` ConfigMap forwarding
+  `sarvaikam.com` to 8.8.8.8 fixed it; delete it once caches have expired.
+- `aio-platform` has default-deny ingress: `routes.yaml` allows Traefik to cert-manager's solver pods there.
+
 **Rollback** before Azure is gone: DNS back to `52.140.55.184`, scale the AKS apps back up. Data written on the core
 after cutover would be lost on rollback, so decide within the first hours.
 

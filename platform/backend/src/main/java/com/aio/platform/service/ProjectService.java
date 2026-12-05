@@ -23,32 +23,20 @@ public class ProjectService {
     private final ProjectRepo projects;
     private final GitHubClient github;
     private final GitOpsService gitops;
-    private final ArgoCdService argo;
-    private final ClusterService cluster;
     private final AuditService audit;
     private final AppProperties props;
-    private final DomainService domains;
-    private final RegistryConnections registryConnections;
-    /** The environments (was GitOpsService.ENVS); field-injected to keep the constructor stable. */
-    @org.springframework.beans.factory.annotation.Autowired
-    EnvironmentRegistry environments;
-    /** Project -> Services (absent in unit tests that do not need it). */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    ProjectServicesService projectServices;
     /** Runs onboarding as a resumable operation; field-injected to keep the constructor stable. */
     @org.springframework.beans.factory.annotation.Autowired
     OnboardingWorkflow onboarding;
+    /** Runs deletion with a tombstone and retried cleanup; field-injected to keep the constructor stable. */
+    @org.springframework.beans.factory.annotation.Autowired
+    DeletionWorkflow deletion;
 
-    public ProjectService(ProjectRepo projects, GitHubClient github, GitOpsService gitops, ArgoCdService argo,
-                          ClusterService cluster, AuditService audit, AppProperties props, DomainService domains,
-                          RegistryConnections registryConnections) {
-        this.domains = domains;
-        this.registryConnections = registryConnections;
+    public ProjectService(ProjectRepo projects, GitHubClient github, GitOpsService gitops, AuditService audit,
+                          AppProperties props) {
         this.projects = projects;
         this.github = github;
         this.gitops = gitops;
-        this.argo = argo;
-        this.cluster = cluster;
         this.audit = audit;
         this.props = props;
     }
@@ -152,43 +140,18 @@ public class ProjectService {
     }
 
     /**
-     * Tears everything down. Each step is best-effort so a half-broken project can still be removed;
-     * problems are returned as warnings (and audited) instead of aborting.
+     * Tears everything down through {@link DeletionWorkflow}: the project leaves the portal at once, and any cleanup
+     * step that fails is retried in the background from a tombstone instead of being forgotten.
+     *
+     * @return problems from this first attempt (retried ones are marked so) and the tombstone's state
      */
-    public java.util.List<String> delete(Project p, String actor) {
-        java.util.List<String> warnings = new java.util.ArrayList<>();
-        for (String env : environments.names()) {
-            try { argo.deleteApp(ArgoCdService.appName(p, env)); }
-            // e.g. Argo CD asleep: OrphanAppSweeper removes the app on a later pass once the project is gone
-            catch (Exception e) { warnings.add("argo app " + env + ": " + e.getMessage() + " (removed automatically later)"); }
-        }
-        // dev/staging/prod are shared: the Argo cascade above removes only this project's release.
-        for (String env : environments.names()) {
-            try { cluster.deleteLegacyNamespace(p, env); }
-            catch (Exception e) { warnings.add("legacy namespace " + env + ": " + e.getMessage()); }
-        }
-        try { gitops.deleteProjectFiles(p); }
-        catch (Exception e) { warnings.add("gitops files: " + e.getMessage()); }
-        if (p.webhookId != null) {
-            try { github.deleteWebhook(p.repoOwner, p.repoName, p.webhookId); }
-            catch (Exception e) { warnings.add("webhook: " + e.getMessage()); }
-        }
-        try { registryConnections.deleteProject(p); }
-        catch (Exception e) { warnings.add("registry connection cleanup pending"); }
-        // Secrets copied for shared services live in the shared env namespaces; the service rows go with the project
-        if (projectServices != null) {
-            try { warnings.addAll(projectServices.deleteProjectSecrets(p)); }
-            catch (Exception e) { warnings.add("service secrets: " + e.getMessage()); }
-        }
-        // Hosts shared with other projects (path routing) need a new certificate owner once this project is gone
-        java.util.List<String> sharedHosts = domains.list(p).stream().map(d -> d.host).distinct().toList();
-        projects.delete(p); // runs, steps, deployments, env status, promotions, domains cascade in the DB
-        for (String host : sharedHosts) {
-            try { domains.syncHost(host, "project " + p.name + " deleted"); }
-            catch (Exception e) { warnings.add("routes for " + host + ": " + e.getMessage()); }
-        }
-        audit.record(actor, "project.delete", p.name, warnings.isEmpty() ? "clean" : String.join("; ", warnings));
-        return warnings;
+    public DeletionWorkflow.Result delete(Project p, String actor) {
+        if (onboarding.inProgress(p.id))
+            throw new IllegalStateException("setup of " + p.name + " is running right now; try again in a minute");
+        var op = deletion.begin(p, actor);
+        var result = deletion.run(op);
+        audit.record(actor, "project.delete", p.name, result.warnings().isEmpty() ? "clean" : String.join("; ", result.warnings()));
+        return result;
     }
 
     static String validSeverity(String s) {
@@ -233,6 +196,8 @@ public class ProjectService {
 
         String name = sanitizeName(req.name() == null || req.name().isBlank() ? repoName : req.name());
         if (projects.findByName(name).isPresent()) throw new IllegalArgumentException("project already exists: " + name);
+        if (deletion.pending(name))
+            throw new IllegalArgumentException("project " + name + " was deleted and its cleanup is still running; choose another name or try again later");
 
         Map<String, Object> repo = github.getRepo(owner, repoName); // fails fast if not reachable with our token
         if (!generatedForCurrentUser) com.aio.platform.security.UserScope.repository(projects, repo);

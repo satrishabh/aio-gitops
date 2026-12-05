@@ -27,6 +27,8 @@ public class Operation {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) public Long id;
     public String type;
     public Long projectId;
+    /** Name of the resource, for operations that outlive their row (project deletion keeps projectId null). */
+    public String resourceName;
     public String actor;
     public String actorSubject;
     public String params;

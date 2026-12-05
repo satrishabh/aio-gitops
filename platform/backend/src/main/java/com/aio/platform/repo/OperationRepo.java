@@ -14,14 +14,27 @@ import org.springframework.transaction.annotation.Transactional;
 public interface OperationRepo extends JpaRepository<Operation, Long> {
     Optional<Operation> findFirstByProjectIdAndTypeOrderByIdDesc(Long projectId, String type);
 
-    /** Scheduled retries that are due, and RUNNING operations whose lease passed (their pod stopped). */
+    /** Scheduled retries of this type that are due, and RUNNING ones whose lease passed (their pod stopped). */
     @Query("""
         select o from Operation o
-        where (o.status = 'RETRY_SCHEDULED' and o.nextAttemptAt <= :now)
-           or (o.status = 'RUNNING' and o.leaseUntil < :now)
+        where o.type = :type
+          and ((o.status = 'RETRY_SCHEDULED' and o.nextAttemptAt <= :now)
+            or (o.status = 'RUNNING' and o.leaseUntil < :now))
         order by o.id
         """)
-    List<Operation> findDue(@Param("now") Instant now, Pageable page);
+    List<Operation> findDue(@Param("type") String type, @Param("now") Instant now, Pageable page);
+
+    /** Unfinished operations of a type for a resource name (e.g. a pending project deletion). */
+    @Query("""
+        select o from Operation o
+        where o.type = :type and o.resourceName = :name and o.status <> 'SUCCEEDED'
+        order by o.id
+        """)
+    List<Operation> findUnfinished(@Param("type") String type, @Param("name") String name);
+
+    List<Operation> findByTypeAndStatusNotOrderByIdDesc(String type, String status);
+
+    List<Operation> findTop20ByTypeOrderByIdDesc(String type);
 
     /**
      * Claims a due operation for one attempt. Conditional on the version that was read, so of two workers (or a

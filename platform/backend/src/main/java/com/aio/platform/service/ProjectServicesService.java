@@ -445,6 +445,30 @@ public class ProjectServicesService {
                 && connectorId.equals(l.get(LABEL_SERVICE));
     }
 
+    /** A Secret AIO copied into a shared env namespace for one of the project's services. */
+    public record SecretCopy(String env, String connectorId, String secretName) {}
+
+    /** The project's copied Secrets; read before the project row (and its service rows) is deleted. */
+    public List<SecretCopy> secretCopies(Project p) {
+        List<SecretCopy> out = new ArrayList<>();
+        for (AttachedService row : repo.findByProjectIdOrderByConnectorIdAscEnvAsc(p.id))
+            if (row.copiedSecret != null) out.add(new SecretCopy(row.env, row.connectorId, row.copiedSecret));
+        return out;
+    }
+
+    /**
+     * Deletes one copied Secret. Returns false when the Secret is not AIO's copy for this project (left in place);
+     * throws when the cluster call fails, so the caller can retry.
+     */
+    public boolean deleteSecretCopy(Project p, SecretCopy c) {
+        String ns = ClusterService.namespace(p, c.env());
+        Secret s = secrets.get(ns, c.secretName());
+        if (s == null) return true;
+        if (!ownedCopy(s, p, c.connectorId())) return false;
+        secrets.delete(ns, c.secretName());
+        return true;
+    }
+
     private void deleteCopy(Project p, String env, String connectorId, String name, List<String> warnings) {
         String ns = ClusterService.namespace(p, env);
         try {

@@ -50,7 +50,7 @@ public class DeletionWorkflow {
 
     /** What cleanup needs once the project row and its child rows are gone. No secrets. */
     public record Snapshot(Long id, String name, String repoOwner, String repoName, Long webhookId,
-                           List<ProjectServicesService.SecretCopy> serviceCopies, List<String> hosts) {
+                           List<ProjectServicesService.SecretCopy> serviceCopies, List<String> hosts, String tenant) {
         Project toProject() {
             Project p = new Project();
             p.id = id;
@@ -58,9 +58,13 @@ public class DeletionWorkflow {
             p.repoOwner = repoOwner;
             p.repoName = repoName;
             p.webhookId = webhookId;
+            p.tenant = tenant;   // places the cleanup in a dedicated tenant's namespaces; null in older snapshots
             return p;
         }
     }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    WorkloadPullSecrets pullSecrets;
 
     private final OperationRepo operations;
     private final OperationStepRepo steps;
@@ -113,7 +117,7 @@ public class DeletionWorkflow {
     public Operation begin(Project p, String actor) {
         List<ProjectServicesService.SecretCopy> copies = projectServices == null ? List.of() : projectServices.secretCopies(p);
         List<String> hosts = domains.list(p).stream().map(d -> d.host).distinct().toList();
-        Snapshot snapshot = new Snapshot(p.id, p.name, p.repoOwner, p.repoName, p.webhookId, copies, hosts);
+        Snapshot snapshot = new Snapshot(p.id, p.name, p.repoOwner, p.repoName, p.webhookId, copies, hosts, p.tenant);
         return transactions.execute(tx -> {
             Operation op = new Operation();
             op.type = TYPE;
@@ -192,7 +196,10 @@ public class DeletionWorkflow {
             case LEGACY_NAMESPACES -> { for (String env : environments.names()) cluster.deleteLegacyNamespace(ghost, env); }
             case GITOPS_FILES -> gitops.deleteProjectFiles(ghost);
             case WEBHOOK -> { if (s.webhookId() != null) github.deleteWebhook(s.repoOwner(), s.repoName(), s.webhookId()); }
-            case REGISTRY_SECRETS -> registryConnections.deleteProject(ghost);
+            case REGISTRY_SECRETS -> {
+                registryConnections.deleteProject(ghost);
+                if (pullSecrets != null) pullSecrets.deleteProject(ghost, environments.names());
+            }
             case SERVICE_SECRETS -> {
                 if (projectServices == null || s.serviceCopies() == null) return null;
                 List<String> foreign = new ArrayList<>();

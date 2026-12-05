@@ -227,6 +227,34 @@ class OnboardingWorkflowTest {
 
     // ------------------------------------------------------------------ helpers
 
+    @Test
+    void aPermanentProviderAnswerStopsWithoutRetrying() {
+        doThrow(org.springframework.web.client.HttpClientErrorException.create(org.springframework.http.HttpStatus.NOT_FOUND,
+                "Not Found", org.springframework.http.HttpHeaders.EMPTY, new byte[0], java.nio.charset.StandardCharsets.UTF_8))
+                .when(gitops).initProject(any());
+        var r = workflow.run(workflow.begin(project("shop"), "alice", "INITIAL", false));
+        assertThat(r.onboarding()).containsEntry("status", Operation.MANUAL_INTERVENTION);
+        assertThat((String) r.onboarding().get("lastError"))
+                .isEqualTo("GITOPS_VALUES: HTTP 404 Not Found (not retried: retrying cannot fix this)");
+        verify(audit).record(eq("alice"), eq("project.onboarding.stuck"), eq("shop"), anyString());
+    }
+
+    @Test
+    void aResumedOnboardingStopsWhenTheOwnerMayNoLongerAct() {
+        when(argo.upsertApp(any(), eq("dev"))).thenThrow(new IllegalStateException("Argo CD is asleep"));
+        var r = workflow.run(workflow.begin(project("shop"), "alice", "INITIAL", false));
+        workflow.entitlements = mock(com.aio.platform.security.Entitlements.class);
+        when(workflow.entitlements.refusal("issuer|alice")).thenReturn("alice is suspended");
+        makeDue(r.project());
+        workflow.resumeDue();
+
+        Operation op = onboardingOf(r.project());
+        assertThat(op.status).isEqualTo(Operation.MANUAL_INTERVENTION);
+        assertThat(op.lastError).isEqualTo("stopped: alice is suspended");
+        verify(argo, times(1)).upsertApp(any(), eq("dev")); // the refused attempt did not run any step
+        verify(audit).record(eq("alice"), eq("project.onboarding.refused"), eq("shop"), eq("alice is suspended"));
+    }
+
     private Project project(String name) {
         Project p = new Project();
         p.name = name;

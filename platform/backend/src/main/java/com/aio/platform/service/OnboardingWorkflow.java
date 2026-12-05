@@ -46,6 +46,10 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class OnboardingWorkflow {
     public static final String TYPE = "PROJECT_ONBOARDING";
+
+    /** Field-injected to keep the constructor stable; null in unit tests that do not care. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    com.aio.platform.security.Entitlements entitlements;
     private static final Logger log = LoggerFactory.getLogger(OnboardingWorkflow.class);
     private static final List<String> INITIAL_TRIGGERS = List.of("INITIAL", "TEMPLATE");
 
@@ -166,9 +170,10 @@ public class OnboardingWorkflow {
                     }
                 }
             } catch (Exception e) {
-                String error = step + ": " + describe(e);
+                boolean permanent = OperationSupport.permanent(e);
+                String error = step + ": " + describe(e) + (permanent ? " (not retried: retrying cannot fix this)" : "");
                 settle(row, OperationStep.FAILED, describe(e));
-                return new Result(p, run, view(retryLater(op, error)));
+                return new Result(p, run, view(retryLater(op, error, permanent)));
             }
         }
         Operation done = operations.findById(op.id).orElse(op);
@@ -213,10 +218,10 @@ public class OnboardingWorkflow {
         steps.save(row);
     }
 
-    private Operation retryLater(Operation held, String error) {
+    private Operation retryLater(Operation held, String error, boolean permanent) {
         Operation op = operations.findById(held.id).orElse(held);
         op.lastError = truncate(error, 500);
-        if (op.attempts >= maxAttempts) {
+        if (permanent || op.attempts >= maxAttempts) {
             op.moveTo(Operation.MANUAL_INTERVENTION);
             op.nextAttemptAt = null;
             log.warn("onboarding {} of project {} stopped after {} attempts: {}", op.id, op.projectId, op.attempts, error);
@@ -229,6 +234,16 @@ public class OnboardingWorkflow {
             if (op.attempts == 1) audit.record(op.actor, "project.onboarding.retry", projectName(op), error);
         }
         return operations.save(op);
+    }
+
+    private void stopRefused(Operation op, String refusal) {
+        op.moveTo(Operation.MANUAL_INTERVENTION);
+        op.nextAttemptAt = null;
+        op.leaseUntil = null;
+        op.lastError = truncate("stopped: " + refusal, 500);
+        operations.save(op);
+        log.warn("onboarding {} of project {} stopped: {}", op.id, op.projectId, refusal);
+        audit.record(op.actor, "project.onboarding.refused", projectName(op), refusal);
     }
 
     /** 30 s, 1 min, 2 min, ... capped at {@code max-retry}. */
@@ -246,6 +261,12 @@ public class OnboardingWorkflow {
             if (operations.claim(due.id, due.version, now, now.plus(lease)) != 1) continue; // someone else has it
             Operation claimed = operations.findById(due.id).orElse(null);
             if (claimed == null) continue;
+            // nobody is watching a resumed attempt: it must still be something the owner is allowed to do
+            String refusal = entitlements == null ? null : entitlements.refusal(claimed.actorSubject);
+            if (refusal != null) {
+                stopRefused(claimed, refusal);
+                continue;
+            }
             try {
                 run(claimed);
             } catch (RuntimeException e) {

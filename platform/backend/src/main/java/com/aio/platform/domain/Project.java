@@ -36,6 +36,8 @@ public class Project {
     /** Credential for repository operations: PLATFORM (the configured token; every project so far) or, later, USER. */
     public String sourceCredential = "PLATFORM";
     public String createdBy;
+    /** Mirror of the GitOps {@code tenant:} value (TenantSync); null when the project has no tenant. */
+    @Column(length = 63) public String tenant;
     @JsonIgnore @Column(length = 500) public String ownerSubject;
     public Instant createdAt = Instant.now();
 }

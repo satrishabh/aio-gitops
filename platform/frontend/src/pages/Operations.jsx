@@ -76,6 +76,53 @@ function Table({ rows, kind, busy, retry }) {
   )
 }
 
+const DRIFT = {
+  undeclared: ['amber', 'Not described'],
+  orphaned: ['amber', 'No longer in AIO'],
+  'deprecated-deployed': ['amber', 'Deprecated, still deployed'],
+  'multi-route': ['red', 'Conflicting route'],
+  error: ['red', 'Catalog error'],
+}
+
+/** Where catalog/ and what AIO runs disagree. Fixes are pull requests to catalog/, so this only reports. */
+function Drift() {
+  const { data, error, stale, refresh } = usePoll(() => api('/api/catalog/drift'), 60000)
+  const items = data?.items || []
+  return (
+    <>
+      <h2 className="section-title">Catalog drift</h2>
+      <Stale stale={stale} error={error} onRetry={refresh} />
+      {!data ? <SkeletonTable rows={2} cols={3} /> : items.length === 0
+        ? <div className="card"><Empty icon="compass" title="Catalog matches AIO" compact>Every onboarded project is described and every declared app still exists.</Empty></div>
+        : (
+          <div className="card flush">
+            <table className="stack-table op-table">
+              <thead><tr><th>Entity</th><th>Drift</th><th>What to do</th></tr></thead>
+              <tbody>
+                {items.map(d => {
+                  const [tone, text] = DRIFT[d.kind] || ['gray', d.kind]
+                  return (
+                    <tr key={d.kind + d.ref + d.message}>
+                      <td className="stack-title"><Link to={`/catalog?ref=${encodeURIComponent(d.ref)}`}><b>{d.ref}</b></Link></td>
+                      <td data-label="Drift"><span className={`badge ${tone}`}>{text}</span></td>
+                      <td data-label="What to do">{d.message}
+                        {d.suggestion && (
+                          <details className="drift-suggestion"><summary>Entry for catalog/applications.yaml</summary>
+                            <pre><code>{d.suggestion}</code></pre></details>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      <p className="muted fl-small">Checked against the catalog built {data?.builtAt ? ago(data.builtAt) : '…'}. Fix by pull request to <code>catalog/</code>.</p>
+    </>
+  )
+}
+
 /** Admin view of background work: project setups that have not finished, and project deletions. */
 export default function Operations() {
   const { data, error, stale, refresh } = usePoll(() => api('/api/operations'), 15000)
@@ -111,6 +158,8 @@ export default function Operations() {
           {openDeletions.length === 0 && <p className="muted fl-small">All cleanups finished. Recent deletions:</p>}
           <Table rows={deletions} kind="deletion" busy={busy} retry={retryDeletion} />
         </>}
+
+      <Drift />
     </>
   )
 }

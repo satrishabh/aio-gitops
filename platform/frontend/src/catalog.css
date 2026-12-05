@@ -66,3 +66,16 @@
 .catalog-problems summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .catalog-problems ul { margin: 12px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.88rem; }
 .catalog-foot { color: var(--muted); font-size: 0.8rem; margin-top: 12px; }
+
+/* Project page: Catalog tab */
+.catalog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.catalog-facts dt { color: var(--muted); }
+.catalog-facts dd { margin: 0; }
+.catalog-suggestion { margin-top: 14px; }
+.catalog-suggestion pre { background: var(--fill-2); border-radius: var(--radius-sm); padding: 10px 12px; overflow-x: auto; }
+.catalog-refs { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+
+/* Operations page: drift */
+.drift-suggestion summary { cursor: pointer; color: var(--muted); }
+.drift-suggestion pre { background: var(--fill-2); border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0 0; }
+.catalog-suggestion pre code, .drift-suggestion pre code { background: none; padding: 0; border: 0; white-space: pre; }

@@ -32,6 +32,10 @@ public class CiRun {
     public int releaseAttempts;
     public Instant releaseNextAttempt;
     public String releaseImageRepo;
+    /** GitOps commit of the independent release (COMMITTED), and when it was written; rollout is watched from there. */
+    @Column(length = 40)
+    public String releaseCommit;
+    public Instant releaseCommittedAt;
     @com.fasterxml.jackson.annotation.JsonIgnore public String releaseOwnerSubject;
     public Integer vulnCritical;
     public Integer vulnHigh;

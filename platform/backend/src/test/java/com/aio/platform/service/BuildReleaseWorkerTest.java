@@ -31,9 +31,11 @@ class BuildReleaseWorkerTest {
         when(entities.find(CiRun.class, 2L)).thenReturn(r);
         when(entities.find(Project.class, 1L, LockModeType.PESSIMISTIC_WRITE)).thenReturn(p);
         when(runs.findFirstByProjectIdAndDeliveryModeAndDeployTrueOrderByIdDesc(1L, "INDEPENDENT")).thenReturn(Optional.of(r));
+        when(gitops.setTag(eq(p), eq("dev"), eq(r.imageDigest), anyString())).thenReturn("c".repeat(40));
         var worker = new BuildReleaseWorker(runs, entities, mock(TransactionTemplate.class), gitops);
         worker.apply(2L); worker.apply(2L);
         assertEquals("COMMITTED", r.releaseStatus); assertEquals(CiRun.SUCCEEDED, r.status);
+        assertEquals("c".repeat(40), r.releaseCommit); assertNotNull(r.releaseCommittedAt);
         verify(gitops, times(1)).setTag(eq(p), eq("dev"), eq(r.imageDigest), anyString());
     }
     @Test void failedWriteRetainsSuccessfulBuildAndDurableRetry() {

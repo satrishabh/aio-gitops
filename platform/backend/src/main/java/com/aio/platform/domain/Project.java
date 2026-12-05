@@ -33,6 +33,8 @@ public class Project {
     public String memoryLimit = "512Mi";
     @JsonIgnore public String webhookSecret;
     public Long webhookId;
+    /** Credential for repository operations: PLATFORM (the configured token; every project so far) or, later, USER. */
+    public String sourceCredential = "PLATFORM";
     public String createdBy;
     @JsonIgnore @Column(length = 500) public String ownerSubject;
     public Instant createdAt = Instant.now();

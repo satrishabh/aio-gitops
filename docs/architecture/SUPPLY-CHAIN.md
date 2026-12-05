@@ -1,6 +1,6 @@
 # Supply chain: Buildpacks, Tekton Chains, Kyverno
 
-**Status:** implemented in the repository; **not installed on the AKS cluster yet** (checked 2026-11-29: no Chains, no Kyverno, no signing key). Hardened for that install on 2026-11-29: step images pinned by digest, Kyverno sized for the cluster, fail-open by default, verified digests pinned into Pods. **Date:** 2026-11-17, updated 2026-11-29.
+**Status:** implemented in the repository; **not installed yet**. AIO moved from AKS to the single-node Oracle core on 2026-12-05 (docs/ORACLE-CORE-MIGRATION.md); the install targets that cluster. Hardened on 2026-11-29 (adapted to Oracle 2026-12-05): step images pinned by digest, Kyverno sized for the cluster, fail-open by default, verified digests pinned into Pods. **Date:** 2026-11-17, updated 2026-11-29.
 
 Three open-source add-ons on top of Tekton + Argo CD:
 
@@ -35,16 +35,16 @@ The script:
 4. Installs Kyverno and copies registry read credentials to `kyverno/registry-read` (prefers `ci/registry-read-credentials`).
 5. Renders and applies the [ImageValidatingPolicy](../../supply-chain/kyverno/verify-aio-images.yaml.tmpl) for `APP_REGISTRY` (default `ghcr.io/satrishabh`).
 
-## Capacity and availability (AKS)
+## Capacity and availability (Oracle core)
 
 - **Kyverno** runs only the admission controller (Pod checks) and the reports controller (PolicyReports): about
-  70m CPU and 192 Mi requested in total. Background and cleanup controllers are off; AIO does not use them. Both
-  prefer the spot node, because the regular node is near its requests.
-- **Chains** joins the Sablier group `aio`, so it sleeps and wakes with the Tekton controllers. It signs completed
-  TaskRuns it has not signed yet when it wakes.
-- **Fail open by default.** `failurePolicy: Ignore` in both modes: while Kyverno is unreachable (spot reclaim, restart),
+  70m CPU and 192 Mi requested in total. Background and cleanup controllers are off; AIO does not use them. The core is one
+  arm64 node (4 OCPU / 24 GB); every pinned step image has a linux/arm64 variant (checked 2026-12-05).
+- **Chains** runs all the time on the Oracle core (no Sablier there). On a cluster with Sablier the script puts it in
+  group `aio`, so it sleeps and wakes with Tekton and signs completed TaskRuns it missed when it wakes.
+- **Fail open by default.** `failurePolicy: Ignore` in both modes: while Kyverno is unreachable (restart, upgrade),
   Pods start unchecked instead of not at all. With one admission replica, `Fail` would stop every app Pod in
-  dev/staging/prod from starting whenever that replica is away, including the 08:00 wake-up after the nightly stop.
+  dev/staging/prod from starting whenever that replica is away.
   The script refuses `FAILURE_POLICY=Fail` with fewer than 2 ready admission replicas.
 
 ## Digest pinning

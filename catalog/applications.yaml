@@ -41,7 +41,19 @@ description: Applied by hand (ops/oracle/sarvaika-blog.yaml), not an AIO project
 attributes: {namespace: dev, schema: sarvaika_blog}
 relations:
   runsOn: [cluster:oracle]
-  dependsOn: [resource:postgres-core]
+  dependsOn: [resource:postgres-core, resource:sarvaika-blog-media]
+---
+kind: resource
+name: sarvaika-blog-media
+title: Blog uploaded media
+type: volume
+owner: sarvaikam
+system: sarvaikam
+description: PVC dev/sarvaika-blog-data (local-path, 2Gi) mounted at /data/media. Copied off the VM nightly by sarvaika-blog-media-backup.
+attributes: {pvc: dev/sarvaika-blog-data, storageClass: local-path, cronJob: dev/sarvaika-blog-media-backup, schedule: "30 21 * * *"}
+relations:
+  runsOn: [cluster:oracle]
+  backsUpTo: [resource:backups-offsite]
 ---
 kind: component
 name: sample-app

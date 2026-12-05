@@ -22,6 +22,13 @@ data:
     dump=/backups/aio_rehearsal-$ts.dump
     globals=/backups/globals-$ts.sql
     echo "backup start $ts"
+    # k3s's network-policy controller admits a new pod's IP a few seconds after it starts; until then the
+    # connection is refused. Wait (up to 2 min) instead of failing the run.
+    i=0
+    until pg_isready -q -d "$conn"; do
+      i=$((i+1)); [ "$i" -lt 60 ] || { echo "postgres not reachable"; exit 1; }
+      sleep 2
+    done
     pg_dump -d "$conn" -Fc -Z 6 --exclude-schema='*_before_20261114073054' -f "$dump.partial"
     pg_restore --list "$dump.partial" > /dev/null
     mv "$dump.partial" "$dump"

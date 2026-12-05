@@ -10,8 +10,8 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: blog-dev.52.140.55.184.nip.io
-  className: aio-azure
+  host: blog-dev.130.210.102.35.nip.io
+  className: aio-core
   controller: traefik
 env: []
 resources:

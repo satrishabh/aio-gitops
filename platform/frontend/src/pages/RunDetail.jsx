@@ -87,7 +87,7 @@ export default function RunDetail({ me }) {
   }, [data, selected])
 
   const selStep = data?.steps.find(s => s.id === selected)
-  const pendingRelease = ['READY', 'RETRY_WAIT', 'WAITING_BUILD'].includes(data?.run?.releaseStatus) && data?.run?.status === 'SUCCEEDED'
+  const pendingRelease = ['READY', 'RETRY_WAIT', 'WAITING_BUILD', 'COMMITTED'].includes(data?.run?.releaseStatus) && data?.run?.status === 'SUCCEEDED'
   useEffect(() => {
     if (!pendingRelease) return
     let closed = false, loading = false
@@ -213,7 +213,11 @@ export default function RunDetail({ me }) {
             <div><dt>Vulnerabilities</dt><dd><Vulns run={r} /></dd></div>
             <div><dt>Image</dt><dd><code>{r.imageUrl ? r.imageUrl.split('/').pop() : '—'}</code></dd></div>
             <div><dt>Scan gate</dt><dd><code>{r.scanSeverity || 'HIGH,CRITICAL'}</code></dd></div>
-            {r.deliveryMode === 'INDEPENDENT' && <div><dt>GitOps release</dt><dd>{r.releaseStatus || 'NOT_REQUESTED'}</dd></div>}
+            {r.deliveryMode === 'INDEPENDENT' && <div><dt>GitOps release</dt><dd>
+              <ReleaseState status={r.releaseStatus} />
+              {r.releaseCommit && <> · <code title={r.releaseCommit}>{r.releaseCommit.slice(0, 7)}</code></>}
+              {r.releaseMessage && <div className="muted fl-small">{r.releaseMessage}</div>}
+            </dd></div>}
             {r.deliveryMode === 'INDEPENDENT' && <div><dt>Artifact trust</dt><dd>Normal · elevated verification pending</dd></div>}
             <div><dt>Deploys to dev</dt><dd>{r.deploy ? <Link to={`/projects/${project.id}/cd/dev`}>yes — view CD</Link> : 'no (pull request)'}</dd></div>
             <div><dt>Started</dt><dd>{fmtTime(r.startedAt)}</dd></div>
@@ -279,4 +283,17 @@ export default function RunDetail({ me }) {
       </div>
     </>
   )
+}
+
+const RELEASE_STATES = {
+  READY: ['gray', 'Queued'], RETRY_WAIT: ['amber', 'Retrying write'], WAITING_BUILD: ['gray', 'Waiting for build'],
+  COMMITTED: ['blue', 'Committed, rolling out'], ROLLED_OUT: ['green', 'Rolled out'], ROLLOUT_STALLED: ['red', 'Rollout stalled'],
+  SUPERSEDED: ['gray', 'Superseded'], BLOCKED: ['red', 'Blocked'],
+}
+
+/** Independent release state: written to GitOps, then confirmed when Argo CD runs that exact commit healthy. */
+function ReleaseState({ status }) {
+  if (!status) return <span className="muted">Not requested</span>
+  const [tone, text] = RELEASE_STATES[status] || ['gray', status]
+  return <span className={`badge ${tone}`}>{text}</span>
 }

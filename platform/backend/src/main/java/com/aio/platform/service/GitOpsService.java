@@ -115,15 +115,47 @@ public class GitOpsService {
         return v;
     }
 
-    public void setTag(Project p, String env, String tag, String message) {
+    /**
+     * Sets the env's image tag. Returns the GitOps commit that holds the desired state: the new commit, or, when the
+     * file already had this content (e.g. a retry after a lost response), the last commit that touched it. Null if
+     * GitHub did not say.
+     */
+    public String setTag(Project p, String env, String tag, String message) {
         var g = props.gitops();
         String path = valuesPath(g, p.name, env);
         var file = github.getFile(g.owner(), g.repo(), path, g.branch());
         if (file == null) throw new IllegalStateException("values file missing: " + path);
         String updated = ensureRunning(normalize(replaceTag(file.content(), tag)));
         cache.remove(p.name + "/" + env);
-        if (updated.equals(file.content())) return;
-        github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
+        if (updated.equals(file.content())) return lastCommitOf(path);
+        return github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
+    }
+
+    private String lastCommitOf(String path) {
+        var g = props.gitops();
+        try {
+            return github.latestCommit(g.owner(), g.repo(), path, g.branch());
+        } catch (RuntimeException e) {
+            return null; // callers fall back to the image check alone
+        }
+    }
+
+    /** Bounded memo of ancestry answers; a pair of commit SHAs always has the same answer. */
+    private final Map<String, Boolean> ancestry = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) { return size() > 512; }
+    });
+
+    /** True when the GitOps revision Argo CD synced ({@code deployed}) includes {@code commit}. */
+    public boolean revisionIncludes(String deployed, String commit) {
+        if (commit == null || deployed == null) return false;
+        if (commit.equals(deployed)) return true;
+        String key = commit + ".." + deployed;
+        Boolean known = ancestry.get(key);
+        if (known != null) return known;
+        var g = props.gitops();
+        boolean answer = github.containsCommit(g.owner(), g.repo(), commit, deployed);
+        ancestry.put(key, answer);
+        return answer;
     }
 
     /**
@@ -131,8 +163,8 @@ public class GitOpsService {
      * "Copy settings"), so the copied settings and the new tag land in one commit. The result is validated like a
      * hand edit on the CD page.
      */
-    public void setTagWithSettings(Project p, String env, String tag, java.util.function.UnaryOperator<String> settings,
-                                   String message) {
+    public String setTagWithSettings(Project p, String env, String tag, java.util.function.UnaryOperator<String> settings,
+                                     String message) {
         var g = props.gitops();
         String path = valuesPath(g, p.name, env);
         var file = github.getFile(g.owner(), g.repo(), path, g.branch());
@@ -140,8 +172,8 @@ public class GitOpsService {
         String updated = ensureRunning(normalize(replaceTag(settings.apply(file.content()), tag)));
         validateValues(updated, p.imageRepo, env);
         cache.remove(p.name + "/" + env);
-        if (updated.equals(file.content())) return;
-        github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
+        if (updated.equals(file.content())) return lastCommitOf(path);
+        return github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
     }
 
     /** Rewrites env: and resources: in every environment's values file; returns the envs that changed. */

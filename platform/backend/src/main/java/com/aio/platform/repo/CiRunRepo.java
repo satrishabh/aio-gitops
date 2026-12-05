@@ -11,6 +11,8 @@ public interface CiRunRepo extends JpaRepository<CiRun, Long> {
     /** The project's first run with one of these triggers (onboarding uses it to never start a second initial build). */
     Optional<CiRun> findFirstByProjectIdAndTriggerInOrderByIdAsc(Long projectId, Collection<String> triggers);
 
+    List<CiRun> findTop50ByDeliveryModeAndReleaseStatusOrderByIdAsc(String deliveryMode, String releaseStatus);
+
     @org.springframework.data.jpa.repository.Query("select r.id from CiRun r where r.deliveryMode = 'INDEPENDENT' and r.status = 'SUCCEEDED' and r.deploy = true and r.releaseStatus in ('READY', 'RETRY_WAIT') and (r.releaseNextAttempt is null or r.releaseNextAttempt <= :now) order by r.id")
     List<Long> dueReleases(@org.springframework.data.repository.query.Param("now") java.time.Instant now, Pageable page);
     List<CiRun> findByExternalRegistryTrueAndRegistrySecretsCleanedFalseAndStatusIn(Collection<String> statuses, Pageable page);

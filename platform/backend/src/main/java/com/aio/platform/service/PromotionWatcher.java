@@ -98,8 +98,10 @@ public class PromotionWatcher {
         String health = J.str(status, "health", "status");
         boolean scaledToZero = desired != null && desired.replicas() != null && desired.replicas() == 0;
         boolean newImage = runsImage(status, p.imageRepo, pr.imageTag);
+        // Synced/Healthy must describe our commit: before Argo CD fetches it, they describe the previous revision
+        boolean atRevision = atRevision(gitops, status, pr.gitopsCommit);
 
-        if ("Synced".equals(sync) && "Healthy".equals(health) && (newImage || scaledToZero)) {
+        if ("Synced".equals(sync) && "Healthy".equals(health) && atRevision && (newImage || scaledToZero)) {
             finish(pr, Promotion.DONE, scaledToZero && !newImage
                     ? pr.toEnv + " is scaled to 0: " + pr.imageTag + " starts when the env is started" : null, null, now);
             return;
@@ -122,6 +124,7 @@ public class PromotionWatcher {
         }
         if (elapsed.toMillis() >= timeoutMs) {
             String state = "health " + (health == null ? "unknown" : health) + ", sync " + (sync == null ? "unknown" : sync)
+                    + (atRevision ? "" : ", GitOps commit " + shortSha(pr.gitopsCommit) + " not synced yet")
                     + (newImage ? "" : ", " + pr.imageTag + " not running yet");
             finish(pr, Promotion.FAILED, "not healthy after " + Math.round(timeoutMs / 60000.0) + " minutes (" + state + ")"
                     + (pod == null ? "" : ": " + pod.reason()), pod == null ? null : pod.logs(), now);
@@ -139,6 +142,25 @@ public class PromotionWatcher {
                 (p == null ? String.valueOf(pr.projectId) : p.name) + "/" + pr.toEnv,
                 Promotion.DONE.equals(status) ? target : target + ": " + message);
         log.info("promotion {} -> {}{}", pr.id, status, message == null ? "" : " (" + message + ")");
+    }
+
+    /**
+     * True when the revision Argo CD last synced contains {@code commit}. A null commit (rows from before commits
+     * were recorded, or GitHub did not report one) is not checked. A failed lookup counts as "not yet", so the
+     * health timeout still applies.
+     */
+    static boolean atRevision(GitOpsService gitops, Object status, String commit) {
+        if (commit == null) return true;
+        try {
+            return gitops.revisionIncludes(J.str(status, "sync", "revision"), commit);
+        } catch (RuntimeException e) {
+            log.debug("revision check for {} failed: {}", commit, e.getMessage());
+            return false;
+        }
+    }
+
+    static String shortSha(String sha) {
+        return sha == null ? "?" : sha.substring(0, Math.min(7, sha.length()));
     }
 
     /** Argo's image summary (or, as it can lag, a pod in the tree) shows the promoted image. */

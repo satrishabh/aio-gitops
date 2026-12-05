@@ -15,8 +15,8 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: user-profile-manager-dev.52.140.55.184.nip.io
-  className: aio-azure
+  host: user-profile-manager-dev.130.210.102.35.nip.io
+  className: aio-core
   controller: traefik
 env:
   # Matches the Deployment that ran on AKS before it was recreated from git (2026-11-17)

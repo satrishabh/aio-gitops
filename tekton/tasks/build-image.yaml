@@ -54,7 +54,7 @@ spec:
   # All builder images are pulled on every run; nodes cache them after the first pull.
   steps:
     - name: detect
-      image: alpine:3.20
+      image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -132,7 +132,7 @@ spec:
 
     - name: buildpacks
       # Paketo noble builder (lifecycle 0.21.22). Pinned; bump deliberately, it decides language runtimes.
-      image: docker.io/paketobuildpacks/ubuntu-noble-builder:0.0.203
+      image: docker.io/paketobuildpacks/ubuntu-noble-builder:0.0.203@sha256:ba79c24b55830210fc5ee06768237ab989dbaeec36adb60a986bcb8e70e4d7cd
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001    # CNB_USER_ID of this builder
@@ -244,7 +244,7 @@ spec:
         printf "%s" "$DIGEST" > "$DIGEST_PATH"
 
     - name: write-url
-      image: alpine:3.20
+      image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532

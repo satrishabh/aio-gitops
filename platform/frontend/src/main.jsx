@@ -27,6 +27,7 @@ import './flow.css'
 import './clusters.css'
 import './services.css'
 import './assistant.css'
+import './operations.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

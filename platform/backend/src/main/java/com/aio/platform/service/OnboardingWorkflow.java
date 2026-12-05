@@ -297,6 +297,22 @@ public class OnboardingWorkflow {
         return operations.findFirstByProjectIdAndTypeOrderByIdDesc(projectId, TYPE).map(this::view).orElse(null);
     }
 
+    /** Admin read model: every onboarding that has not succeeded, newest first, with its project. */
+    public List<Map<String, Object>> unfinished() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Operation op : operations.findByTypeAndStatusNotOrderByIdDesc(TYPE, Operation.SUCCEEDED)) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", op.id);
+            row.put("projectId", op.projectId);
+            row.put("project", projectName(op));
+            row.put("startedBy", op.actor);
+            row.put("createdAt", op.createdAt);
+            row.putAll(view(op));
+            out.add(row);
+        }
+        return out;
+    }
+
     Map<String, Object> view(Operation op) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", op.status);

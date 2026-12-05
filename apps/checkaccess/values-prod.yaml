@@ -20,3 +20,5 @@ resources:
 blueGreen:
   enabled: true
   previewHost: checkaccess-preview.130.210.102.35.nip.io
+# Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
+tenant: sandbox

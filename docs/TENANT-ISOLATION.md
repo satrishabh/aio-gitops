@@ -126,7 +126,7 @@ GitOps stays the source of truth.
 **Rollout, one tenant at a time** (start with `sandbox`):
 
 1. Apply `ops/oracle/tenant-projects.yaml` and the `argocd-rbac-cm` merge patch in its header.
-2. Set `AIO_DEDICATED_TENANTS=sandbox` on the AIO deployment and restart it. From now on the platform *places*
+2. Set `AIO_DEDICATED_TENANTS=sandbox` on AIO: `helm upgrade aio-platform <chart> -n aio-platform --reuse-values --set config.AIO_DEDICATED_TENANTS=sandbox` (restarts the pod). From now on the platform *places*
    sandbox projects in `*-sandbox` (onboarding, env reconcile, CD page reads), so do steps 3-4 right away.
 3. `GET /api/tenants/sandbox/plan`: check `moves` and that `blockers` is empty.
 4. `POST /api/tenants/sandbox/apply`: creates the three namespaces with the usual baseline (Pod Security, LimitRange,

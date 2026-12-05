@@ -10,8 +10,8 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: blog.52.140.55.184.nip.io
-  className: aio-azure
+  host: blog.130.210.102.35.nip.io
+  className: aio-core
   controller: traefik
 env: []
 resources:
@@ -19,4 +19,6 @@ resources:
   limits: { cpu: "500m", memory: "512Mi" }
 blueGreen:
   enabled: true
-  previewHost: blog-preview.52.140.55.184.nip.io
+  previewHost: blog-preview.130.210.102.35.nip.io
+# Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
+tenant: sarvaikam

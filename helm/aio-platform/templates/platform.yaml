@@ -13,7 +13,7 @@
 {{- fail (printf "config.%s must use HTTPS" $key) -}}
 {{- end -}}
 {{- end -}}
-{{- range $key := list "DB_URL" "DB_USER" "DB_PASSWORD" "OIDC_CLIENT_SECRET" "GITHUB_TOKEN" "ARGOCD_TOKEN" "ANTHROPIC_API_KEY" -}}
+{{- range $key := list "DB_URL" "DB_USER" "DB_PASSWORD" "OIDC_CLIENT_SECRET" "GITHUB_TOKEN" "ARGOCD_TOKEN" "ANTHROPIC_API_KEY" "GITHUB_APP_CLIENT_SECRET" "GITHUB_APP_WEBHOOK_SECRET" "AIO_CREDENTIAL_KEY" "AIO_CREDENTIAL_KEY_PREVIOUS" -}}
 {{- if hasKey $.Values.config $key -}}
 {{- fail (printf "%s belongs in existingSecret, not config" $key) -}}
 {{- end -}}
@@ -70,6 +70,13 @@ spec:
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef: {name: {{ $secret }}, key: ANTHROPIC_API_KEY, optional: true}
+            # GitHub App connections (docs/GITHUB-APP-SETUP.md); optional: without them connections stay off.
+            # GITHUB_APP_CLIENT_ID and GITHUB_APP_SLUG are not secret and go under config.
+            {{- range $key := list "GITHUB_APP_CLIENT_SECRET" "GITHUB_APP_WEBHOOK_SECRET" "AIO_CREDENTIAL_KEY" "AIO_CREDENTIAL_KEY_PREVIOUS" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef: {name: {{ $secret }}, key: {{ $key }}, optional: true}
+            {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}

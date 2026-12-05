@@ -306,6 +306,7 @@ public class TemplateService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("project", p);
         out.put("run", run);
+        out.put("onboarding", creation.onboarding());
         out.put("repoUrl", "https://github.com/" + owner + "/" + name);
         out.put("addedFiles", added);
         return out;

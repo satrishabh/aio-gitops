@@ -1,7 +1,7 @@
 # Managed by AIO platform - image.tag is updated by CI / promotions
 image:
   repository: ghcr.io/satrishabh/checkaccess
-  tag: "a0c83c1711fc"
+  tag: "sha256:065733bbdebbacffbbfeb8e21e7db13c989be83b5d3de9e6e10d1c9b92b15ffd"
 # 0 until a real image is deployed (avoids pulling the placeholder tag)
 replicaCount: 0
 imagePullSecrets:
@@ -10,8 +10,8 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: checkaccess-dev.52.140.55.184.nip.io
-  className: aio-azure
+  host: checkaccess-dev.130.210.102.35.nip.io
+  className: aio-core
   controller: traefik
 env: []
 resources:
@@ -21,3 +21,5 @@ scaledDown: true
 spot:
   enabled: true
   provider: aks           # tolerate the AKS spot pool; pods may land there when the regular node is full
+# Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
+tenant: sandbox

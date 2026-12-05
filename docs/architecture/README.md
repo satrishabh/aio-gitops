@@ -71,7 +71,9 @@ Validate request and repository access
   -> save an initial CiRun and submit its Tekton PipelineRun
 ```
 
-Webhook registration failure is caught and audited; the remaining onboarding can continue. Failures earlier in the sequence can leave a saved project and some external resources without completing the rest. There is no persisted onboarding workflow recording which steps completed.
+Webhook registration failure is caught and audited; the remaining onboarding can continue.
+
+**Since V16 (`OnboardingWorkflow`):** the project and an `operations` row (type `PROJECT_ONBOARDING`) with one `operation_steps` row per step are saved in one transaction before any external call. The steps — `ENVIRONMENTS`, `GITOPS_VALUES`, `ARGO_APPS`, `WEBHOOK`, `INITIAL_RUN` — are idempotent and resume from the first unsettled one. A failed step no longer fails the request: the project is returned with its onboarding state, and a worker retries with backoff (30 s doubling to 1 h, 8 attempts), also resuming attempts whose 5-minute lease expired (pod stopped). After that the operation waits in `MANUAL_INTERVENTION` until the owner presses **Retry now** (`POST /api/projects/{id}/onboarding/retry`). `INITIAL_RUN` is skipped when the initial run already exists, so a lost submission response never starts a second build. Nothing is compensated; deletion removes the resources as before. Projects created before V16 have no operation and are treated as onboarded.
 
 The template flow first inspects a template, generates a repository, optionally adds container files, and then calls project onboarding. Repository generation is another external side effect that may succeed before onboarding fails.
 
@@ -116,7 +118,7 @@ RunService saves CiRun
 | --- | --- |
 | Domains | `DomainService` validates routes and coordinates GitOps route values. `DomainWatcher` checks DNS/certificate state, approximately every 60 seconds. Shared hosts have certificate-owner rules. |
 | Runtime settings | `ProjectService` validates values, saves project settings, and updates GitOps. Database and Git changes are not one atomic operation. |
-| Deletion | `ProjectService.delete` attempts external cleanup, collects warnings, deletes the database project, and audits the result. Cleanup failures can outlive the project record. Shared namespaces must be preserved. |
+| Deletion | Since V17, `DeletionWorkflow` saves a `PROJECT_DELETION` tombstone (snapshot of id, name, repository, webhook id, copied service Secrets and hosts) before removing anything, then runs idempotent steps: Argo apps, legacy namespaces, GitOps files, webhook, registry Secrets, service Secrets, the database row, then shared-host routes. The row is still removed at once; failed steps are retried from the tombstone (1 min doubling to 1 h, 8 attempts), then wait in `MANUAL_INTERVENTION` (admin: `GET /api/deletions`, `POST /api/deletions/{id}/retry`). The name cannot be reused while its tombstone is unfinished, and deletion is refused while an onboarding attempt is running. Shared namespaces are preserved. `OrphanAppSweeper` remains the backstop for older deletions. |
 | UI refresh | `usePoll` retains last data and backs off on errors. Run/scan pages also use SSE. Background request cancellation and stream/executor lifecycle deserve a separate review. |
 
 **Sources:** [DomainService](../../platform/backend/src/main/java/com/aio/platform/service/DomainService.java), [DomainWatcher](../../platform/backend/src/main/java/com/aio/platform/service/DomainWatcher.java), [React hooks](../../platform/frontend/src/hooks.jsx).
@@ -127,12 +129,12 @@ These are code-review findings and implementation priorities, not a claim that e
 
 | Priority | Finding and code evidence | Proposed improvement |
 | --- | --- | --- |
-| P0 | Several services save database state and then call external systems without durable operation state. See onboarding, settings, and promotion apply. | Persist operation intent and step outcomes; reconcile ambiguous results before retrying. |
+| P0 | Several services save database state and then call external systems without durable operation state. See onboarding (done in V16, see 2.2), settings, and promotion apply. | Persist operation intent and step outcomes; reconcile ambiguous results before retrying. |
 | P0 | Security and audit rely partly on the request's security context. Workers will not automatically have that context. | Capture the verified actor subject, roles/approval evidence, resource ID, and request ID in durable command metadata. Reauthorize commands according to their policy before executing. |
 | P1 | `ClientsConfig` does not explicitly configure GitHub/Argo connect and read deadlines. | Give each client bounded I/O timeouts and a total operation deadline. |
 | P1 | `PromotionService` can mark an operation failed after GitOps already changed. | Separate desired-state commit, sync submission, rollout observation, and healthy completion. |
 | P1 | Webhook handling has HMAC validation but no persisted delivery-ID deduplication. | Add a unique inbox key for provider, project, and delivery ID before dispatch. |
-| P1 | Delete is best-effort and can remove its database tracking record despite cleanup warnings. | Retain a deletion tombstone and tracked cleanup operation until success or operator resolution. |
+| P1 | Delete is best-effort and can remove its database tracking record despite cleanup warnings. **Done in V17** (see 2.5). | Retain a deletion tombstone and tracked cleanup operation until success or operator resolution. |
 | P1 | Pollers and resource creation can be duplicated if replicas/workers are increased without coordination. | Keep the current single-replica constraint until job claims, lease expiry, and transition concurrency are tested. Preserve existing database uniqueness constraints. |
 | P2 | Controllers often use repositories directly; JPA entities have public mutable fields; external payloads use generic maps and `J` helpers. | Introduce use-case boundaries and typed DTOs incrementally, starting with writes and sensitive reads. |
 | P2 | A workload can pass a shallow HTTP probe before its backends are usable. This occurred during Learn verification. | Use appropriate startup and dependency-aware readiness checks; do not equate ingress HTTP 200 with full application readiness. |

@@ -28,6 +28,13 @@ tolerations: []           # extra tolerations, added to the spot one
 # own night schedule). Keys under app.kubernetes.io/ and helm.sh/ are reserved for the chart.
 labels: {}
 
+# Tenant this app belongs to (scalesafe, sarvaikam, sandbox, ...). When set, the pods get the label
+# aio.platform/tenant=<tenant> and a NetworkPolicy <name>-same-tenant lets pods of the same tenant reach them.
+# On its own that adds nothing (the namespace still allows same-namespace traffic); isolation starts when the
+# namespace-wide policy is narrowed to pods without a tenant (docs/TENANT-ISOLATION.md). Empty = no label, no policy.
+# Changing it changes the pod template, so the pods restart.
+tenant: ""
+
 containerPort: 8080
 
 command: []             # optional: override the image ENTRYPOINT

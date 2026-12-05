@@ -94,6 +94,19 @@ app:
   github:
     api-url: https://api.github.com
     token: ${GITHUB_TOKEN:}
+  # AIO GitHub App for per-user connections (docs/GITHUB-APP-SETUP.md); off until client id, client secret,
+  # webhook secret, public-url and a credential key are all set
+  github-app:
+    client-id: ${GITHUB_APP_CLIENT_ID:}
+    client-secret: ${GITHUB_APP_CLIENT_SECRET:}
+    webhook-secret: ${GITHUB_APP_WEBHOOK_SECRET:}
+    slug: ${GITHUB_APP_SLUG:}
+  # AES-256-GCM key for stored credentials (openssl rand -base64 32); previous-key decrypts during a rotation
+  credentials:
+    key: ${AIO_CREDENTIAL_KEY:}
+    key-id: ${AIO_CREDENTIAL_KEY_ID:v1}
+    previous-key: ${AIO_CREDENTIAL_KEY_PREVIOUS:}
+    previous-key-id: ${AIO_CREDENTIAL_KEY_PREVIOUS_ID:}
   delivery:
     independent: ${AIO_INDEPENDENT_DELIVERY:false}
     pipeline: ci-build-v2

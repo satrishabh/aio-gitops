@@ -79,6 +79,9 @@ export default function ProjectDetail() {
   return (
     <>
       <Stale stale={stale} error={error} onRetry={refresh} />
+      <OnboardingBanner onboarding={data.onboarding} busy={busy}
+        retry={() => run('onboarding', () => api(`/api/projects/${id}/onboarding/retry`, { method: 'POST' }),
+          r => r.status === 'SUCCEEDED' ? 'Setup finished' : 'Setup tried again — see the banner for what is left')} />
 
       <DetailHead
         avatar={<Avatar name={p.name} size={54} />}
@@ -303,6 +306,33 @@ export default function ProjectDetail() {
   )
 }
 
+
+const SETUP_STEPS = { ENVIRONMENTS: 'Namespaces', GITOPS_VALUES: 'GitOps values', ARGO_APPS: 'Argo CD apps', WEBHOOK: 'Webhook', INITIAL_RUN: 'First build' }
+const STEP_MARK = { DONE: '✓', SKIPPED: '–', WARNING: '!', FAILED: '✗', PENDING: '…' }
+
+/** Shown while project setup (onboarding) is unfinished; null or SUCCEEDED renders nothing. */
+function OnboardingBanner({ onboarding: o, busy, retry }) {
+  if (!o || o.status === 'SUCCEEDED') return null
+  const stopped = o.status === 'MANUAL_INTERVENTION'
+  const running = o.status === 'RUNNING'
+  const at = o.nextAttemptAt ? new Date(o.nextAttemptAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
+  return (
+    <div className={`banner${stopped ? ' bad-banner' : ''}`} role="status">
+      <Icon name={stopped ? 'alert' : 'refresh'} size={15} />
+      <span>
+        <strong>{running ? 'Setting up this project…' : stopped ? 'Setup stopped.' : 'Setup is not finished.'}</strong>{' '}
+        {!running && o.lastError && <>Last error: <code>{o.lastError}</code>. </>}
+        {o.status === 'RETRY_SCHEDULED' && <>Retrying automatically{at ? ` at ${at}` : ''} (attempt {o.attempts + 1} of {o.maxAttempts}). </>}
+        {stopped && <>Automatic retries ran out after {o.attempts} attempts. Fix the cause, then retry. </>}
+        <span className="muted">
+          {(o.steps || []).map(s => `${STEP_MARK[s.status] || ''} ${SETUP_STEPS[s.step] || s.step}`).join(' · ')}
+        </span>
+      </span>
+      {!running && <button className={`btn small${busy === 'onboarding' ? ' busy' : ''}`} disabled={!!busy} onClick={retry}>
+        <Icon name="refresh" size={12} />Retry now</button>}
+    </div>
+  )
+}
 
 function DomainsTab({ id }) {
   const { names: ENVS } = useEnvironments()
@@ -549,7 +579,8 @@ function DangerZone({ p, btn, run, onDeleted }) {
       <p className="muted" style={{ marginTop: 0 }}>
         Deletes the Argo CD apps and this project's release from the shared <code>dev</code>, <code>staging</code> and{' '}
         <code>prod</code> namespaces (other projects are untouched), the GitOps values files, the GitHub webhook and all run
-        history. Registry images are kept.
+        history. Registry images are kept. If a system is unreachable, its cleanup is retried in the background and the
+        name stays reserved until it finishes.
       </p>
       <label>Type <code>{p.name}</code> to confirm
         <input value={confirmName} onChange={e => setConfirmName(e.target.value)} style={{ maxWidth: 360 }} autoComplete="off" spellCheck="false" />
@@ -557,7 +588,9 @@ function DangerZone({ p, btn, run, onDeleted }) {
       <button {...btn('delete', 'btn danger')} disabled={confirmName !== p.name || btn('delete').disabled}
         onClick={async () => {
           const r = await run('delete', () => api(`/api/projects/${p.id}`, { method: 'DELETE', body: { confirmName } }),
-            r => r.warnings?.length ? `Deleted ${r.deleted} with warnings: ${r.warnings.join('; ')}` : `Deleted ${r.deleted}`)
+            r => r.cleanup?.status && r.cleanup.status !== 'SUCCEEDED'
+              ? `Deleted ${r.deleted}. Some cleanup failed and is retried automatically: ${r.warnings.join('; ')}`
+              : r.warnings?.length ? `Deleted ${r.deleted} with warnings: ${r.warnings.join('; ')}` : `Deleted ${r.deleted}`)
           if (r) onDeleted()
         }}><Icon name="trash" size={14} />Delete {p.name}</button>
     </div>

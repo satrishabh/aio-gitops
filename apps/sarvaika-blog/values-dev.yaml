@@ -2,7 +2,7 @@ nameOverride: sarvaika-blog
 replicaCount: 1
 image:
   repository: ghcr.io/satrishabh/sarvaika-blog
-  tag: "4795c5fa9bff"
+  tag: "sha256:54e3014aa66dcfe49a5b2ff47197313e79074d2dcb7def0e237460954283078c"
 imagePullSecrets:
   - name: ghcr-pull
 containerPort: 8080
@@ -43,3 +43,5 @@ routes:
 spot:
   enabled: true
   provider: aks           # tolerate the AKS spot pool; pods may land there when the regular node is full
+# Tenant (docs/TENANT-ISOLATION.md): pod label aio.platform/tenant and a same-tenant NetworkPolicy
+tenant: sarvaikam

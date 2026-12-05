@@ -10,6 +10,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
 
+{{- /* The validated tenant name, or "" (see values.yaml: tenant). */ -}}
+{{- define "app.tenant" -}}
+{{- $t := default "" .Values.tenant | toString -}}
+{{- if and $t (not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" $t)) -}}
+{{- fail (printf "tenant %q must be a DNS label (lowercase letters, digits, '-')" $t) -}}
+{{- end -}}
+{{- $t -}}
+{{- end -}}
+
 {{- define "app.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "app.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}

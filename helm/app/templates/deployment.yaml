@@ -24,6 +24,9 @@ metadata:
     {{- end }}
     {{ $k }}: {{ $v | quote }}
     {{- end }}
+    {{- with include "app.tenant" . }}
+    aio.platform/tenant: {{ . }}
+    {{- end }}
 spec:
   {{- if ne (include "app.autoscalingActive" .) "true" }}
   {{- if or (default false .Values.scaledDown) (and .Values.autoscaling.enabled (eq .Values.image.tag "0.0.0")) }}
@@ -56,6 +59,9 @@ spec:
   template:
     metadata:
       labels: {{- include "app.selectorLabels" . | nindent 8 }}
+        {{- with include "app.tenant" . }}
+        aio.platform/tenant: {{ . }}
+        {{- end }}
       {{- with $podAnnotations }}
       annotations: {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -1,0 +1,177 @@
+# blog.sarvaikam.com (Sarvaika Journal): applied by hand on AKS, not an AIO project. Exported from the live AKS
+# objects on 2026-12-03 with cluster-assigned fields removed. __IMAGE__ is filled from images.lock (sarvaika-blog).
+---
+{
+ "apiVersion": "apps/v1",
+ "kind": "Deployment",
+ "metadata": {
+  "name": "sarvaika-blog",
+  "namespace": "dev"
+ },
+ "spec": {
+  "replicas": 1,
+  "selector": {
+   "matchLabels": {
+    "app.kubernetes.io/name": "sarvaika-blog"
+   }
+  },
+  "strategy": {
+   "rollingUpdate": {
+    "maxSurge": "25%",
+    "maxUnavailable": "25%"
+   },
+   "type": "RollingUpdate"
+  },
+  "template": {
+   "metadata": {
+    "annotations": {},
+    "labels": {
+     "app.kubernetes.io/name": "sarvaika-blog"
+    }
+   },
+   "spec": {
+    "automountServiceAccountToken": false,
+    "containers": [
+     {
+      "env": [
+       {
+        "name": "JAVA_TOOL_OPTIONS",
+        "value": "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xss256k"
+       },
+       {
+        "name": "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE",
+        "value": "3"
+       },
+       {
+        "name": "SPRING_FLYWAY_DEFAULT_SCHEMA",
+        "value": "sarvaika_blog"
+       },
+       {
+        "name": "SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA",
+        "value": "sarvaika_blog"
+       }
+      ],
+      "envFrom": [
+       {
+        "secretRef": {
+         "name": "sarvaika-blog-runtime"
+        }
+       }
+      ],
+      "image": "__IMAGE__",
+      "imagePullPolicy": "IfNotPresent",
+      "livenessProbe": {
+       "failureThreshold": 3,
+       "httpGet": {
+        "path": "/health",
+        "port": "http",
+        "scheme": "HTTP"
+       },
+       "periodSeconds": 10,
+       "successThreshold": 1,
+       "timeoutSeconds": 3
+      },
+      "name": "app",
+      "ports": [
+       {
+        "containerPort": 8080,
+        "name": "http",
+        "protocol": "TCP"
+       }
+      ],
+      "readinessProbe": {
+       "failureThreshold": 3,
+       "httpGet": {
+        "path": "/health",
+        "port": "http",
+        "scheme": "HTTP"
+       },
+       "periodSeconds": 10,
+       "successThreshold": 1,
+       "timeoutSeconds": 3
+      },
+      "resources": {
+       "limits": {
+        "cpu": "1",
+        "memory": "768Mi"
+       },
+       "requests": {
+        "cpu": "30m",
+        "memory": "448Mi"
+       }
+      },
+      "startupProbe": {
+       "failureThreshold": 60,
+       "httpGet": {
+        "path": "/health",
+        "port": "http",
+        "scheme": "HTTP"
+       },
+       "periodSeconds": 5,
+       "successThreshold": 1,
+       "timeoutSeconds": 1
+      },
+      "terminationMessagePath": "/dev/termination-log",
+      "terminationMessagePolicy": "File",
+      "volumeMounts": [
+       {
+        "mountPath": "/etc/aio-db",
+        "name": "trust",
+        "readOnly": true
+       }
+      ]
+     }
+    ],
+    "dnsPolicy": "ClusterFirst",
+    "imagePullSecrets": [
+     {
+      "name": "ghcr-pull"
+     }
+    ],
+    "priorityClassName": "aio-critical",
+    "restartPolicy": "Always",
+    "schedulerName": "default-scheduler",
+    "securityContext": {
+     "fsGroup": 10001,
+     "runAsNonRoot": true,
+     "seccompProfile": {
+      "type": "RuntimeDefault"
+     }
+    },
+    "terminationGracePeriodSeconds": 30,
+    "volumes": [
+     {
+      "configMap": {
+       "defaultMode": 420,
+       "name": "rehearsal-db-trust"
+      },
+      "name": "trust"
+     }
+    ]
+   }
+  }
+ }
+}
+---
+{
+ "apiVersion": "v1",
+ "kind": "Service",
+ "metadata": {
+  "name": "sarvaika-blog",
+  "namespace": "dev"
+ },
+ "spec": {
+  "ports": [
+   {
+    "name": "http",
+    "port": 80,
+    "protocol": "TCP",
+    "targetPort": "http"
+   }
+  ],
+  "selector": {
+   "app.kubernetes.io/name": "sarvaika-blog"
+  },
+  "type": "ClusterIP"
+ }
+}

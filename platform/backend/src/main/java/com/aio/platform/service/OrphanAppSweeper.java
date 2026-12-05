@@ -25,6 +25,9 @@ import org.springframework.stereotype.Service;
  * in git. Safety stops: nothing is removed when the project table reads empty, and when more than
  * {@link #MAX_PROJECTS_PER_PASS} projects look orphaned at once (that smells like a bad read, not cleanup); then it
  * only logs and audits so an admin can look.
+ *
+ * <p>Since V17, deletions run through {@link DeletionWorkflow}, which retries a failed Argo CD cleanup from its tombstone.
+ * This sweeper stays as the backstop for deletions made before that and for apps left behind any other way.
  */
 @Service
 public class OrphanAppSweeper {

@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.config.AppProperties;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.domain.Operation;
@@ -238,6 +239,7 @@ public class OnboardingWorkflow {
 
     // ------------------------------------------------------------------ worker
 
+    @ClusterSingleton("onboarding-resume")
     @Scheduled(fixedDelayString = "${app.onboarding.poll-ms:30000}", initialDelayString = "${app.onboarding.initial-ms:60000}")
     public void resumeDue() {
         if (!workersEnabled) return;

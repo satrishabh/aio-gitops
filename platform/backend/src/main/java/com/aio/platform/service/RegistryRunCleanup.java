@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.config.AppProperties;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.repo.CiRunRepo;
@@ -20,6 +21,7 @@ public class RegistryRunCleanup {
     public RegistryRunCleanup(CiRunRepo runs, KubernetesClient k8s, AppProperties props) {
         this.runs = runs; this.k8s = k8s; this.props = props;
     }
+    @ClusterSingleton("registry-run-cleanup")
     @Scheduled(fixedDelayString = "${app.delivery.secret-cleanup-ms:30000}")
     public void cleanup() {
         if (!workersEnabled) return;

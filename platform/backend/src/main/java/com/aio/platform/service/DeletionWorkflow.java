@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.Operation;
 import com.aio.platform.domain.OperationStep;
 import com.aio.platform.domain.Project;
@@ -226,6 +227,7 @@ public class DeletionWorkflow {
 
     // ------------------------------------------------------------------ worker and admin actions
 
+    @ClusterSingleton("deletion-workflow")
     @Scheduled(fixedDelayString = "${app.deletion.poll-ms:60000}", initialDelayString = "${app.deletion.initial-ms:90000}")
     public void resumeDue() {
         if (!workersEnabled) return;

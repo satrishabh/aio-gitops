@@ -28,6 +28,9 @@ and do not block the next item.
    user's tenant, then move tenants to their own namespaces (TENANT-ISOLATION.md, phase 3).
 5. **External registry pulls.** Provision image-pull credentials on the destination clusters, so images
    built in external registries can be deployed and promoted (remaining item 3).
+6. **Blog media backup.** Add an encrypted nightly copy of PVC `dev/sarvaika-blog-data` (blog media) to the
+   offsite bucket, using the same scheme as `ops/oracle/postgres-backup-offsite.yaml`. That job runs in
+   `aio-validation` and cannot mount a `dev` volume, so this needs its own job plus a copy of the backup secret.
 
 ## Waiting on the owner
 

@@ -1,0 +1,26 @@
+# Let's Encrypt for the Oracle core, HTTP-01 through Traefik (IngressClass aio-core).
+# Named letsencrypt-azure on purpose: AIO's cluster settings and the GitOps values written by AIO's Domains tab
+# reference that issuer name, so keeping it means no values change at cutover. letsencrypt is the neutral alias.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-azure
+spec:
+  acme:
+    email: i.mishra.rishabh@gmail.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: {name: letsencrypt-core-account}
+    solvers:
+      - http01: {ingress: {ingressClassName: aio-core}}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    email: i.mishra.rishabh@gmail.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: {name: letsencrypt-core-account}
+    solvers:
+      - http01: {ingress: {ingressClassName: aio-core}}

@@ -1,0 +1,72 @@
+# Nightly PostgreSQL backup on the Oracle core: the AKS backup.sh unchanged (custom-format dump of aio_rehearsal,
+# verified with pg_restore --list, plus roles; 14 days kept), written to a local-path volume on the VM.
+# Copied off the VM, encrypted, by postgres-backup-offsite.yaml (OCI Object Storage; setup-offsite-backup.sh).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: postgres-backups, namespace: aio-validation}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources: {requests: {storage: 8Gi}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: postgres-backup-script, namespace: aio-validation}
+data:
+  backup.sh: |
+    #!/bin/sh
+    set -eu
+    ts=$(date -u +%Y%m%dT%H%M%SZ)
+    export PGPASSWORD="$(cat /etc/postgres-password/password)"
+    conn="host=postgres-rehearsal.aio-validation.svc.cluster.local dbname=aio_rehearsal user=rehearsal_admin sslmode=verify-full sslrootcert=/etc/aio-db/ca.crt"
+    dump=/backups/aio_rehearsal-$ts.dump
+    globals=/backups/globals-$ts.sql
+    echo "backup start $ts"
+    pg_dump -d "$conn" -Fc -Z 6 --exclude-schema='*_before_20261114073054' -f "$dump.partial"
+    pg_restore --list "$dump.partial" > /dev/null
+    mv "$dump.partial" "$dump"
+    pg_dumpall -d "$conn" --globals-only --no-role-passwords -f "$globals.partial"
+    mv "$globals.partial" "$globals"
+    echo "dump ok: $(du -h "$dump" | cut -f1) $dump"
+    printf '%s\n%s\n' "$(basename "$dump")" "$(basename "$globals")" > /backups/.latest
+    find /backups -maxdepth 1 \( -name 'aio_rehearsal-*.dump' -o -name 'globals-*.sql' \) -mtime +14 -print -delete
+    find /backups -maxdepth 1 -name '*.partial' -mmin +120 -print -delete
+    psql -d "$conn" -Atc "select 'tls reload: ' || pg_reload_conf()"
+    echo "backups kept: $(ls /backups | grep -c '^aio_rehearsal-')"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: postgres-backup, namespace: aio-validation}
+spec:
+  schedule: "30 20 * * *"          # 02:00 IST
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata: {labels: {app: postgres-backup}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999}
+          containers:
+            - name: backup
+              image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+              command: [sh, /scripts/backup.sh]
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backups, mountPath: /backups}
+                - {name: password, mountPath: /etc/postgres-password, readOnly: true}
+                - {name: trust, mountPath: /etc/aio-db, readOnly: true}
+          volumes:
+            - {name: scripts, configMap: {name: postgres-backup-script}}
+            - {name: backups, persistentVolumeClaim: {claimName: postgres-backups}}
+            - {name: password, secret: {secretName: postgres-rehearsal-admin, defaultMode: 0440}}
+            - {name: trust, configMap: {name: rehearsal-db-trust}}

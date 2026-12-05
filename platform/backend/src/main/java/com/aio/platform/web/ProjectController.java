@@ -35,6 +35,7 @@ public class ProjectController {
     private final com.aio.platform.service.RolloutService rollouts;
     private final com.aio.platform.service.AuditService audit;
     private final com.aio.platform.service.ClusterRegistry clusters;
+    private final com.aio.platform.service.OnboardingWorkflow onboarding;
     /** The environments (was GitOpsService.ENVS); field-injected to keep the constructor stable. */
     @org.springframework.beans.factory.annotation.Autowired
     com.aio.platform.service.EnvironmentRegistry environments;
@@ -45,8 +46,10 @@ public class ProjectController {
                              com.aio.platform.service.ScaleService scaleService,
                              com.aio.platform.service.RolloutService rollouts,
                              com.aio.platform.service.AuditService audit,
-                             com.aio.platform.service.ClusterRegistry clusters) {
+                             com.aio.platform.service.ClusterRegistry clusters,
+                             com.aio.platform.service.OnboardingWorkflow onboarding) {
         this.clusters = clusters;
+        this.onboarding = onboarding;
         this.scaleService = scaleService;
         this.rollouts = rollouts;
         this.audit = audit;
@@ -119,7 +122,15 @@ public class ProjectController {
         out.put("deployments", deployments.findByProjectIdOrderByDeployedAtDesc(id, PageRequest.of(0, 60)));
         out.put("promotions", promotions.findByProjectIdOrderByIdDesc(id, PageRequest.of(0, 30)));
         out.put("rollout", rollouts.status(p));   // prod blue-green state (enabled=false when not in use)
+        out.put("onboarding", onboarding.view(id)); // null for projects created before onboarding was tracked
         return out;
+    }
+
+    /** Owner action: run the project's unfinished onboarding again now (ownership is checked by OwnershipConfig). */
+    @PostMapping("/{id}/onboarding/retry")
+    public Map<String, Object> retryOnboarding(@PathVariable Long id, @AuthenticationPrincipal OAuth2User user) {
+        projects.findById(id).orElseThrow();
+        return onboarding.retryNow(id, Me.login(user));
     }
 
     public record RolloutAction(String action) {}

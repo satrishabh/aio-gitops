@@ -11,13 +11,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ProjectService {
-    private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
     private static final Pattern GITHUB_URL =
             Pattern.compile("^https://github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\\.git)?/?$");
     private static final Pattern SAFE_PATH = Pattern.compile("^[A-Za-z0-9_./-]{1,300}$");
@@ -31,7 +28,6 @@ public class ProjectService {
     private final AuditService audit;
     private final AppProperties props;
     private final DomainService domains;
-    private final RunService runService;
     private final RegistryConnections registryConnections;
     /** The environments (was GitOpsService.ENVS); field-injected to keep the constructor stable. */
     @org.springframework.beans.factory.annotation.Autowired
@@ -39,12 +35,14 @@ public class ProjectService {
     /** Project -> Services (absent in unit tests that do not need it). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     ProjectServicesService projectServices;
+    /** Runs onboarding as a resumable operation; field-injected to keep the constructor stable. */
+    @org.springframework.beans.factory.annotation.Autowired
+    OnboardingWorkflow onboarding;
 
     public ProjectService(ProjectRepo projects, GitHubClient github, GitOpsService gitops, ArgoCdService argo,
                           ClusterService cluster, AuditService audit, AppProperties props, DomainService domains,
-                          RunService runService, RegistryConnections registryConnections) {
+                          RegistryConnections registryConnections) {
         this.domains = domains;
-        this.runService = runService;
         this.registryConnections = registryConnections;
         this.projects = projects;
         this.github = github;
@@ -199,7 +197,12 @@ public class ProjectService {
         return v;
     }
 
-    public record CreationResult(Project project, CiRun run) {}
+    /**
+     * @param run        the initial run, or null when onboarding stopped before starting it
+     * @param onboarding onboarding state ({@code status}, {@code steps}, ...); {@code RETRY_SCHEDULED} means the
+     *                   project exists and setup continues in the background
+     */
+    public record CreationResult(Project project, CiRun run, Map<String, Object> onboarding) {}
 
     public CreationResult create(CreateRequest req, String actor) {
         return create(req, actor, "INITIAL");
@@ -209,13 +212,21 @@ public class ProjectService {
         return create(req, actor, "TEMPLATE");
     }
 
+    /**
+     * Validates, then saves the project together with its onboarding intent before any external change. Failures
+     * from here on do not throw: the project is returned with its onboarding state and setup resumes automatically.
+     */
     private CreationResult create(CreateRequest req, String actor, String trigger) {
-        Project project = createProject(req, actor, "TEMPLATE".equals(trigger));
-        CiRun run = runService.trigger(project, null, trigger, actor, true);
-        return new CreationResult(project, run);
+        Project project = prepareProject(req, "TEMPLATE".equals(trigger));
+        project.createdBy = actor;
+        var op = onboarding.begin(project, actor, trigger, Boolean.TRUE.equals(req.registerWebhook()));
+        audit.record(actor, "project.create", project.name, project.repoUrl);
+        var result = onboarding.run(op);
+        return new CreationResult(result.project() == null ? project : result.project(), result.run(), result.onboarding());
     }
 
-    private Project createProject(CreateRequest req, String actor, boolean generatedForCurrentUser) {
+    /** Validation and GitHub lookup only: no side effects. The returned project is not saved yet. */
+    private Project prepareProject(CreateRequest req, boolean generatedForCurrentUser) {
         Matcher m = GITHUB_URL.matcher(req.repoUrl() == null ? "" : req.repoUrl().trim());
         if (!m.matches()) throw new IllegalArgumentException("repoUrl must look like https://github.com/<owner>/<repo>");
         String owner = m.group(1), repoName = m.group(2);
@@ -240,27 +251,9 @@ public class ProjectService {
         byte[] secret = new byte[32];
         RANDOM.nextBytes(secret);
         p.webhookSecret = HexFormat.of().formatHex(secret);
-        p.createdBy = actor;
         p.ownerSubject = com.aio.platform.security.UserScope.subject();
         p.scanSeverity = req.scanSeverity() == null || req.scanSeverity().isBlank() ? "HIGH,CRITICAL" : validSeverity(req.scanSeverity());
         applyRuntime(p, req.envVars(), req.cpuRequest(), req.cpuLimit(), req.memoryRequest(), req.memoryLimit());
-        p = projects.save(p);
-
-        for (String env : environments.names()) cluster.ensureEnvironment(p, env);
-        gitops.initProject(p);
-        for (String env : environments.names()) argo.upsertApp(p, env);
-
-        if (Boolean.TRUE.equals(req.registerWebhook()) && props.publicUrl() != null && !props.publicUrl().isBlank()) {
-            try {
-                p.webhookId = github.createWebhook(owner, repoName,
-                        props.publicUrl().replaceAll("/$", "") + "/api/webhooks/github/" + p.id, p.webhookSecret);
-                p = projects.save(p);
-            } catch (Exception e) {
-                log.warn("webhook registration failed for {}: {}", name, e.getMessage());
-                audit.record(actor, "project.webhook.failed", name, e.getMessage());
-            }
-        }
-        audit.record(actor, "project.create", name, p.repoUrl);
         return p;
     }
 

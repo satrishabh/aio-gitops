@@ -79,6 +79,9 @@ export default function ProjectDetail() {
   return (
     <>
       <Stale stale={stale} error={error} onRetry={refresh} />
+      <OnboardingBanner onboarding={data.onboarding} busy={busy}
+        retry={() => run('onboarding', () => api(`/api/projects/${id}/onboarding/retry`, { method: 'POST' }),
+          r => r.status === 'SUCCEEDED' ? 'Setup finished' : 'Setup tried again — see the banner for what is left')} />
 
       <DetailHead
         avatar={<Avatar name={p.name} size={54} />}
@@ -303,6 +306,33 @@ export default function ProjectDetail() {
   )
 }
 
+
+const SETUP_STEPS = { ENVIRONMENTS: 'Namespaces', GITOPS_VALUES: 'GitOps values', ARGO_APPS: 'Argo CD apps', WEBHOOK: 'Webhook', INITIAL_RUN: 'First build' }
+const STEP_MARK = { DONE: '✓', SKIPPED: '–', WARNING: '!', FAILED: '✗', PENDING: '…' }
+
+/** Shown while project setup (onboarding) is unfinished; null or SUCCEEDED renders nothing. */
+function OnboardingBanner({ onboarding: o, busy, retry }) {
+  if (!o || o.status === 'SUCCEEDED') return null
+  const stopped = o.status === 'MANUAL_INTERVENTION'
+  const running = o.status === 'RUNNING'
+  const at = o.nextAttemptAt ? new Date(o.nextAttemptAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
+  return (
+    <div className={`banner${stopped ? ' bad-banner' : ''}`} role="status">
+      <Icon name={stopped ? 'alert' : 'refresh'} size={15} />
+      <span>
+        <strong>{running ? 'Setting up this project…' : stopped ? 'Setup stopped.' : 'Setup is not finished.'}</strong>{' '}
+        {!running && o.lastError && <>Last error: <code>{o.lastError}</code>. </>}
+        {o.status === 'RETRY_SCHEDULED' && <>Retrying automatically{at ? ` at ${at}` : ''} (attempt {o.attempts + 1} of {o.maxAttempts}). </>}
+        {stopped && <>Automatic retries ran out after {o.attempts} attempts. Fix the cause, then retry. </>}
+        <span className="muted">
+          {(o.steps || []).map(s => `${STEP_MARK[s.status] || ''} ${SETUP_STEPS[s.step] || s.step}`).join(' · ')}
+        </span>
+      </span>
+      {!running && <button className={`btn small${busy === 'onboarding' ? ' busy' : ''}`} disabled={!!busy} onClick={retry}>
+        <Icon name="refresh" size={12} />Retry now</button>}
+    </div>
+  )
+}
 
 function DomainsTab({ id }) {
   const { names: ENVS } = useEnvironments()

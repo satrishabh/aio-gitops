@@ -219,10 +219,10 @@ public class PromotionService {
             if (copy) {
                 String source = gitops.readRaw(p, pr.fromEnv).yaml();
                 Map<String, String> overrides = readOverrides(pr.envOverrides);
-                gitops.setTagWithSettings(p, pr.toEnv, pr.imageTag, target -> PromotionCheck.merge(source, target, overrides),
+                pr.gitopsCommit = gitops.setTagWithSettings(p, pr.toEnv, pr.imageTag, target -> PromotionCheck.merge(source, target, overrides),
                         message + " with settings from " + pr.fromEnv + " (by " + actor + ")");
             } else {
-                gitops.setTag(p, pr.toEnv, pr.imageTag, message + " (by " + actor + ")");
+                pr.gitopsCommit = gitops.setTag(p, pr.toEnv, pr.imageTag, message + " (by " + actor + ")");
             }
             String app = ArgoCdService.appName(p, pr.toEnv);
             if (environments.approvalRequired(pr.toEnv)) {   // no auto-sync there

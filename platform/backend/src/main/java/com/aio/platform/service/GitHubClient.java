@@ -51,14 +51,53 @@ public class GitHubClient {
         }
     }
 
-    /** Creates or updates a file in a single commit. {@code sha} must be the current blob sha when updating. */
-    public void putFile(String owner, String repo, String path, String branch, String content, String sha, String message) {
+    /**
+     * Creates or updates a file in a single commit. {@code sha} must be the current blob sha when updating.
+     * Returns the SHA of the commit GitHub created (null if the response did not carry one).
+     */
+    public String putFile(String owner, String repo, String path, String branch, String content, String sha, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", message);
         body.put("content", Base64.getEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8)));
         body.put("branch", branch);
         if (sha != null) body.put("sha", sha);
-        gh.put().uri(contentsUri(owner, repo, path)).body(body).retrieve().toBodilessEntity();
+        Map<String, Object> res = gh.put().uri(contentsUri(owner, repo, path)).body(body).retrieve().body(MAP);
+        return commitSha(res == null ? null : res.get("commit"));
+    }
+
+    /** SHA of the newest commit on {@code ref} that touched {@code path}, or null if there is none. */
+    public String latestCommit(String owner, String repo, String path, String ref) {
+        contentsUri(owner, repo, path); // same validation as the contents API
+        List<Map<String, Object>> list = gh.get()
+                .uri("/repos/{o}/{r}/commits?path={p}&sha={ref}&per_page=1", owner, repo, path, ref)
+                .retrieve().body(new ParameterizedTypeReference<>() {});
+        return list == null || list.isEmpty() ? null : commitSha(list.get(0));
+    }
+
+    /**
+     * True when {@code head} contains {@code commit} (they are equal, or {@code commit} is an ancestor of {@code head}).
+     * Unknown SHAs count as not contained.
+     */
+    public boolean containsCommit(String owner, String repo, String commit, String head) {
+        if (!isSha(commit) || !isSha(head)) return false;
+        if (commit.equals(head)) return true;
+        try {
+            Map<String, Object> res = gh.get().uri("/repos/{o}/{r}/compare/{base}...{head}?per_page=1", owner, repo, commit, head)
+                    .retrieve().body(MAP);
+            String status = res == null ? null : String.valueOf(res.get("status"));
+            return "identical".equals(status) || "ahead".equals(status);
+        } catch (HttpClientErrorException.NotFound e) {
+            return false;
+        }
+    }
+
+    static boolean isSha(String s) {
+        return s != null && s.matches("[a-f0-9]{40}");
+    }
+
+    private static String commitSha(Object commit) {
+        Object sha = commit instanceof Map<?, ?> m ? m.get("sha") : null;
+        return sha instanceof String s && isSha(s) ? s : null;
     }
 
     private static String contentsUri(String owner, String repo, String path) {

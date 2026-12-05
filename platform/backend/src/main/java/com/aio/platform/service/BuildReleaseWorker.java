@@ -72,9 +72,11 @@ public class BuildReleaseWorker {
         candidate.releaseAttempts++;
         try {
             // setTag compares existing desired state: recovery after a lost response does not create another commit.
-            gitops.setTag(project, "dev", candidate.imageDigest, "platform: release run #" + id + " " + project.name + " dev");
+            candidate.releaseCommit = gitops.setTag(project, "dev", candidate.imageDigest,
+                    "platform: release run #" + id + " " + project.name + " dev");
+            candidate.releaseCommittedAt = Instant.now();
             candidate.releaseStatus = "COMMITTED";
-            candidate.releaseMessage = "Desired image committed to GitOps; rollout is observed separately";
+            candidate.releaseMessage = "Desired image committed to GitOps; waiting for Argo CD to sync and report healthy";
             candidate.releaseNextAttempt = null;
         } catch (RuntimeException e) {
             boolean permanent = OperationSupport.permanent(e);

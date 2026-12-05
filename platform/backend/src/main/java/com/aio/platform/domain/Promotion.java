@@ -26,6 +26,9 @@ public class Promotion {
     public Instant decidedAt;
     /** When the tag was committed and the health watch started (null for rows that never deployed). */
     public Instant deployingSince;
+    /** GitOps commit holding this deploy's desired state; DONE needs Argo CD to have synced a revision containing it. */
+    @Column(length = 40)
+    public String gitopsCommit;
     /** Why a deploy failed: last log lines of the failing container (bounded), shown under the reason. */
     @Column(columnDefinition = "text")
     public String detail;

@@ -17,8 +17,7 @@ ingressClass:
 providers:
   kubernetesIngress:
     enabled: true
-    # No class filter: serve every IngressClass whose controller is Traefik. That is aio-core plus aio-azure
-    # (routes.yaml creates it), the class the apps' GitOps values still name while AKS serves them too.
+    # No class filter: serve every IngressClass whose controller is Traefik (only aio-core exists).
     namespaces: []                 # every namespace: connector UIs and cert-manager HTTP-01 solvers
   kubernetesCRD:
     enabled: true

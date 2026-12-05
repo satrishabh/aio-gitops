@@ -95,8 +95,8 @@ python3 -I ops/oracle/copy-argo-apps.py /tmp/aks-apps.json | kubectl apply -f - 
 ```
 AIO crash-loops until `restore-postgres.sh` has restored its database role; that is expected, restart it after.
 Argo CD Applications are not in the database: `copy-argo-apps.py` copies the 27 non-ScaleSafe ones from AKS
-re-pointed at `oracle`. The apps' values still say `ingress.className: aio-azure`, so `routes.yaml` adds an
-IngressClass of that name for Traefik on the core (rename in GitOps after AKS is gone).
+re-pointed at `oracle`. AIO re-applies its cluster settings to the apps' values on start, which moves them to
+`ingress.className: aio-core` (done on 2026-12-05; before that a temporary `aio-azure` IngressClass bridged it).
 The bootstrap refuses to run against anything but an arm64 k3s cluster. It installs the pinned controllers
 (checksums from `ops/portable/controllers.lock.json`), restores 42 Secrets/ConfigMaps (ScaleSafe excluded, TLS
 re-issued except the Postgres CA so app trust stays valid), PostgreSQL, the nightly backup, CI and platform RBAC,

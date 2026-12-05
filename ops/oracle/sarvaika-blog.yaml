@@ -1,8 +1,8 @@
 # blog.sarvaikam.com (Sarvaika Journal): applied by hand on AKS, not an AIO project. Exported from the live AKS
 # objects on 2026-12-03 with cluster-assigned fields removed. __IMAGE__ is filled from images.lock (sarvaika-blog).
 # Tenant sarvaikam (docs/TENANT-ISOLATION.md): pod label plus sarvaika-blog-same-tenant, as the app chart renders them.
-# Media (MEDIA_DIR=/data/media since blog#1) lives on PVC sarvaika-blog-data (local-path, on the VM boot disk). Not yet
-# backed up: the nightly/offsite jobs copy Postgres only (docs/IMPROVEMENTS.md, item 6).
+# Media (MEDIA_DIR=/data/media since blog#1) lives on PVC sarvaika-blog-data (local-path, on the VM boot disk), copied
+# off the VM nightly by sarvaika-blog-media-backup.yaml (turned on with setup-blog-media-backup.sh).
 # The volume is RWO, so the Deployment uses Recreate: one short restart per rollout.
 ---
 {

@@ -90,6 +90,13 @@ public class CatalogService {
         return cached;
     }
 
+    /** The catalog as the current user may see it: everything for admins, own projects plus neighbours otherwise. */
+    public CatalogGraph visible() {
+        CatalogGraph g = graph();
+        return com.aio.platform.security.UserScope.admin() ? g
+                : g.view(refsOf(com.aio.platform.security.UserScope.projects(projects)));
+    }
+
     /** Refs a non-admin sees in full: the components of their projects and what those projects own (hostnames, services). */
     public Set<String> refsOf(Collection<Project> owned) {
         Set<String> refs = new LinkedHashSet<>();

@@ -30,6 +30,10 @@ public class WebhookController {
     private static final Logger log = LoggerFactory.getLogger(WebhookController.class);
     private static final Set<String> PR_ACTIONS = Set.of("opened", "synchronize", "reopened");
 
+    /** Field-injected to keep the constructor stable; null in unit tests that do not care. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    com.aio.platform.security.Entitlements entitlements;
+
     private final ProjectRepo projects;
     private final RunService runs;
     private final ObjectMapper json;
@@ -83,6 +87,12 @@ public class WebhookController {
     private Handled handle(Project p, String event, byte[] body) {
         JsonNode e = json.readTree(body);
         String sender = "github:" + e.path("sender").path("login").asString("unknown");
+        // builds run as the project owner's work: none while the owner is suspended or lost business access
+        String refusal = entitlements == null ? null : entitlements.refusal(p.ownerSubject);
+        if (refusal != null && ("push".equals(event) || "pull_request".equals(event))) {
+            log.info("webhook for {} ignored: {}", p.name, refusal);
+            return Handled.of(ResponseEntity.ok("ignored: project owner not entitled"));
+        }
         if ("push".equals(event)) {
             if (!("refs/heads/" + p.defaultBranch).equals(e.path("ref").asString())) return Handled.of(ResponseEntity.ok("ignored ref"));
             if (e.path("deleted").asBoolean(false)) return Handled.of(ResponseEntity.ok("ignored delete"));

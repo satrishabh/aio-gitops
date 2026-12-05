@@ -18,6 +18,10 @@ public class BuildReleaseWorker {
     @org.springframework.beans.factory.annotation.Value("${app.runtime.workers-enabled:true}")
     boolean workersEnabled = true;
 
+    /** Field-injected to keep the constructor stable; null in unit tests that do not care. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    com.aio.platform.security.Entitlements entitlements;
+
     private final CiRunRepo runs;
     private final EntityManager entities;
     private final TransactionTemplate transactions;
@@ -59,6 +63,12 @@ public class BuildReleaseWorker {
             candidate.releaseMessage = invalid;
             return;
         }
+        String refusal = entitlements == null ? null : entitlements.refusal(candidate.releaseOwnerSubject);
+        if (refusal != null) {
+            candidate.releaseStatus = "BLOCKED";
+            candidate.releaseMessage = "Not released: " + refusal;
+            return;
+        }
         candidate.releaseAttempts++;
         try {
             // setTag compares existing desired state: recovery after a lost response does not create another commit.
@@ -67,8 +77,11 @@ public class BuildReleaseWorker {
             candidate.releaseMessage = "Desired image committed to GitOps; rollout is observed separately";
             candidate.releaseNextAttempt = null;
         } catch (RuntimeException e) {
-            candidate.releaseStatus = candidate.releaseAttempts >= 8 ? "BLOCKED" : "RETRY_WAIT";
-            candidate.releaseMessage = "GitOps write could not be confirmed; reconcile destination before manual retry";
+            boolean permanent = OperationSupport.permanent(e);
+            candidate.releaseStatus = permanent || candidate.releaseAttempts >= 8 ? "BLOCKED" : "RETRY_WAIT";
+            candidate.releaseMessage = permanent
+                    ? "GitOps write was refused (" + OperationSupport.describe(e) + "); fix the cause, then retry"
+                    : "GitOps write could not be confirmed; reconcile destination before manual retry";
             candidate.releaseNextAttempt = Instant.now().plusSeconds(Math.min(300, 5L << Math.min(6, candidate.releaseAttempts)));
         }
     }

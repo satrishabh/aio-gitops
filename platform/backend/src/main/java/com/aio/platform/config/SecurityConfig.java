@@ -27,14 +27,15 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, ProfileOidcUserService userService,
-                                           ClientRegistrationRepository clients) throws Exception {
+                                           ClientRegistrationRepository clients,
+                                           com.aio.platform.security.Entitlements entitlements) throws Exception {
         var oidcLogout = new OidcClientInitiatedLogoutSuccessHandler(clients);
         oidcLogout.setPostLogoutRedirectUri("{baseUrl}/login");
         http
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/webhooks/**", "/actuator/health/**", "/actuator/health").permitAll()
                 .requestMatchers("/api/me").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
-                .requestMatchers("/api/users", "/api/clusters", "/api/clusters/**", "/api/connectors", "/api/connectors/**",
+                .requestMatchers("/api/users", "/api/users/**", "/api/clusters", "/api/clusters/**", "/api/connectors", "/api/connectors/**",
                         "/api/deletions", "/api/deletions/**").hasRole("AIO_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/projects", "/api/metrics", "/api/environments").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
                 .requestMatchers("/api/environments/**").hasRole("AIO_ADMIN")
@@ -53,8 +54,43 @@ public class SecurityConfig {
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                 .ignoringRequestMatchers("/api/webhooks/**")) // protected by HMAC signature instead
-            .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class);
+            .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
+            .addFilterAfter(new SuspendedSessionFilter(entitlements), CsrfCookieFilter.class);
         return http.build();
+    }
+
+    /**
+     * Ends the session of a user an administrator suspended after they signed in: their next API call gets 401
+     * (the SPA then shows the login page, where sign-in is refused). Checked at most every 30 s per user.
+     */
+    static final class SuspendedSessionFilter extends OncePerRequestFilter {
+        private final com.aio.platform.security.Entitlements entitlements;
+
+        SuspendedSessionFilter(com.aio.platform.security.Entitlements entitlements) {
+            this.entitlements = entitlements;
+        }
+
+        @Override
+        protected boolean shouldNotFilter(HttpServletRequest req) {
+            String path = req.getRequestURI();
+            return !path.startsWith("/api/") || path.startsWith("/api/webhooks/");
+        }
+
+        @Override
+        protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+                throws ServletException, IOException {
+            String subject = com.aio.platform.security.UserScope.subject();
+            if (subject != null && entitlements.suspended(subject)) {
+                var session = req.getSession(false);
+                if (session != null) session.invalidate();
+                org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                res.setStatus(HttpStatus.UNAUTHORIZED.value());
+                res.setContentType("application/json");
+                res.getWriter().write("{\"message\":\"This AIO account is suspended\"}");
+                return;
+            }
+            chain.doFilter(req, res);
+        }
     }
 
     /** Forces the deferred CSRF token to load so the XSRF-TOKEN cookie is always sent to the SPA. */

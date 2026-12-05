@@ -148,6 +148,7 @@ public class DeletionWorkflow {
         List<String> warnings = new ArrayList<>();
         List<String> failures = new ArrayList<>();
         boolean recordGone = false;
+        boolean allPermanent = true;
         for (OperationStep row : steps.findByOperationIdOrderByPositionAsc(op.id)) {
             Step step = Step.valueOf(row.stepKey);
             if (row.settled()) {
@@ -165,6 +166,7 @@ public class DeletionWorkflow {
                 String error = step + ": " + OperationSupport.describe(e);
                 settle(row, OperationStep.FAILED, OperationSupport.describe(e));
                 failures.add(error);
+                allPermanent &= OperationSupport.permanent(e);
             }
         }
         Operation current = operations.findById(op.id).orElse(op);
@@ -175,7 +177,9 @@ public class DeletionWorkflow {
             if (current.attempts > 1)
                 audit.record(current.actor, "project.delete.cleanup-done", s.name(), "after " + current.attempts + " attempts");
         } else {
-            current = retryLater(current, s.name(), String.join("; ", failures));
+            // stop at once only when every failure is one that retrying cannot fix
+            current = retryLater(current, s.name(), String.join("; ", failures)
+                    + (allPermanent ? " (not retried: retrying cannot fix this)" : ""), allPermanent);
             warnings.addAll(failures.stream().map(f -> f + " (retried automatically)").toList());
         }
         return new Result(warnings, view(current));
@@ -209,9 +213,9 @@ public class DeletionWorkflow {
         steps.save(row);
     }
 
-    private Operation retryLater(Operation op, String name, String error) {
+    private Operation retryLater(Operation op, String name, String error, boolean permanent) {
         op.lastError = OperationSupport.truncate(error, 500);
-        if (op.attempts >= maxAttempts) {
+        if (permanent || op.attempts >= maxAttempts) {
             op.moveTo(Operation.MANUAL_INTERVENTION);
             op.nextAttemptAt = null;
             log.warn("cleanup of deleted project {} stopped after {} attempts: {}", name, op.attempts, error);

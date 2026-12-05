@@ -18,6 +18,7 @@ import Connectors from './pages/Connectors.jsx'
 import Assistant from './pages/Assistant.jsx'
 import AssistantPanel, { AssistantButton } from './components/AssistantPanel.jsx'
 import Approvals from './pages/Approvals.jsx'
+import Users from './pages/Users.jsx'
 import Audit from './pages/Audit.jsx'
 import Metrics from './pages/Metrics.jsx'
 import Templates from './pages/Templates.jsx'
@@ -30,7 +31,7 @@ import NotFound from './pages/NotFound.jsx'
 const CRUMBS = [
   [/^\/$/, 'Overview'], [/^\/projects$/, 'Projects'], [/^\/projects\/\d+\/cd\//, 'Projects / CD'], [/^\/projects\/\d+/, 'Projects / Project'],
   [/^\/runs\//, 'Pipelines / CI run'], [/^\/new/, 'New project'], [/^\/approvals/, 'Approvals'],
-  [/^\/metrics/, 'Delivery metrics'], [/^\/audit/, 'Audit log'], [/^\/templates/, 'Templates'], [/^\/clusters/, 'Clusters'], [/^\/connectors/, 'Connectors'], [/^\/assistant/, 'Assistant'],
+  [/^\/metrics/, 'Delivery metrics'], [/^\/audit/, 'Audit log'], [/^\/templates/, 'Templates'], [/^\/clusters/, 'Clusters'], [/^\/connectors/, 'Connectors'], [/^\/users/, 'Users'], [/^\/assistant/, 'Assistant'],
   [/^\/pipelines\/ci/, 'Pipelines / CI'], [/^\/pipelines\/cd/, 'Pipelines / CD'], [/^\/pipelines\/security/, 'Pipelines / Security'],
   [/^\/scans\//, 'Pipelines / Security scan'],
 ]
@@ -54,11 +55,11 @@ function navGroups(me, pending) {
     { to: '/pipelines/cd', label: 'CD', icon: 'rocket' },
     { to: '/pipelines/security', label: 'Security', icon: 'shield', also: /^\/scans\// },
   ] })
-  groups.push({ key: 'delivery', label: 'Delivery', badge: community ? 0 : pending, match: /^\/(approvals|metrics|audit|clusters)(\/|$)/, items: [
+  groups.push({ key: 'delivery', label: 'Delivery', badge: community ? 0 : pending, match: /^\/(approvals|metrics|audit|clusters|users)(\/|$)/, items: [
     ...(community ? [] : [{ to: '/approvals', label: 'Approvals', icon: 'shield', badge: pending }]),
     { to: '/metrics', label: 'Metrics', icon: 'chart' },
     ...(community ? [] : [{ to: '/audit', label: 'Audit log', icon: 'list' }]),
-    ...(admin ? [{ to: '/clusters', label: 'Clusters', icon: 'layers' }] : []),
+    ...(admin ? [{ to: '/clusters', label: 'Clusters', icon: 'layers' }, { to: '/users', label: 'Users', icon: 'user' }] : []),
   ] })
   if (admin) groups.push({ key: 'connectors', label: 'Connectors', match: /^\/connectors(\/|$)/, items: [{ to: '/connectors', label: 'Connectors', icon: 'plug' }] })
   return groups
@@ -273,6 +274,7 @@ export default function App() {
               <Route path="/metrics" element={<Metrics />} />
               <Route path="/clusters" element={<Clusters />} />
               <Route path="/connectors" element={<Connectors />} />
+              <Route path="/users" element={<Users me={me} />} />
               {!community && <Route path="/assistant" element={<Assistant />} />}
               <Route path="/audit" element={<Audit />} />
               <Route path="/pipelines/ci" element={<PipelinesCi />} />

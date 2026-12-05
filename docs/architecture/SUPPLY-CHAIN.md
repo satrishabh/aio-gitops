@@ -1,6 +1,6 @@
 # Supply chain: Buildpacks, Tekton Chains, Kyverno
 
-**Status:** implemented in the repository, not yet verified on a live cluster. **Date:** 2026-11-17.
+**Status:** implemented in the repository; **not installed yet**. AIO moved from AKS to the single-node Oracle core on 2026-12-05 (docs/ORACLE-CORE-MIGRATION.md); the install targets that cluster. Hardened on 2026-11-29 (adapted to Oracle 2026-12-05): step images pinned by digest, Kyverno sized for the cluster, fail-open by default, verified digests pinned into Pods. **Date:** 2026-11-17, updated 2026-11-29.
 
 Three open-source add-ons on top of Tekton + Argo CD:
 
@@ -34,6 +34,29 @@ The script:
 3. Creates `ci/registry-signing` (dockerconfigjson). The `pipeline-runner` service account lists it in `imagePullSecrets`, which is how Chains authenticates when it pushes `.sig`/`.att`.
 4. Installs Kyverno and copies registry read credentials to `kyverno/registry-read` (prefers `ci/registry-read-credentials`).
 5. Renders and applies the [ImageValidatingPolicy](../../supply-chain/kyverno/verify-aio-images.yaml.tmpl) for `APP_REGISTRY` (default `ghcr.io/satrishabh`).
+
+## Capacity and availability (Oracle core)
+
+- **Kyverno** runs only the admission controller (Pod checks) and the reports controller (PolicyReports): about
+  70m CPU and 192 Mi requested in total. Background and cleanup controllers are off; AIO does not use them. The core is one
+  arm64 node (4 OCPU / 24 GB); every pinned step image has a linux/arm64 variant (checked 2026-12-05).
+- **Chains** runs all the time on the Oracle core (no Sablier there). On a cluster with Sablier the script puts it in
+  group `aio`, so it sleeps and wakes with Tekton and signs completed TaskRuns it missed when it wakes.
+- **Fail open by default.** `failurePolicy: Ignore` in both modes: while Kyverno is unreachable (restart, upgrade),
+  Pods start unchecked instead of not at all. With one admission replica, `Fail` would stop every app Pod in
+  dev/staging/prod from starting whenever that replica is away.
+  The script refuses `FAILURE_POLICY=Fail` with fewer than 2 ready admission replicas.
+
+## Digest pinning
+
+- **Build steps:** every Tekton step image is pinned by digest (`image: <name>:<tag>@sha256:...`) except the project's
+  test image (`TEST_IMAGE`, from the platform's allow-list). The steps clone with a token and push images, so a moved
+  upstream tag must not change what runs. Pins were taken from the tags' current digests on 2026-11-29; update a pin
+  deliberately, with the new digest, when upgrading a tool. Trivy is still 0.54.1 (2024): upgrade it separately,
+  because a newer database or scanner can change scan results and therefore gate outcomes.
+- **App Pods:** GitOps values reference git-SHA tags (legacy CI) or digests (independent delivery). The policy sets
+  `mutateDigest: true`: Kyverno rewrites each verified image in the Pod to the digest it verified, so the node pulls
+  exactly that image even if the tag is moved afterwards. Check in Audit mode that new Pods show `@sha256:` images.
 
 ## Buildpacks
 
@@ -70,7 +93,9 @@ cosign verify-attestation --key supply-chain/keys/chains.pub --insecure-ignore-t
 
 1. Every running image must have been rebuilt after Chains was installed; older images are unsigned. Re-run CI or promote a fresh build in each environment.
 2. `kubectl get policyreports -A` shows no failures for `aio-verify-signed-images`.
-3. `POLICY_MODE=Deny bash bootstrap/install-supply-chain.sh`.
+3. `POLICY_MODE=Deny bash bootstrap/install-supply-chain.sh` (still fail open).
+   For fail closed: raise `admissionController.replicas` to 2 or more (on nodes that are not reclaimed together), then
+   `POLICY_MODE=Deny FAILURE_POLICY=Fail bash bootstrap/install-supply-chain.sh`.
 4. A scan-gate "accept risk" re-run is still signed, because signing is independent of the Trivy gate.
 
 ## Key rotation

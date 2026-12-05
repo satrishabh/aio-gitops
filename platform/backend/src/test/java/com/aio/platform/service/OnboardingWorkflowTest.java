@@ -255,6 +255,22 @@ class OnboardingWorkflowTest {
         verify(audit).record(eq("alice"), eq("project.onboarding.refused"), eq("shop"), eq("alice is suspended"));
     }
 
+    @Test
+    void unfinishedListsOnlySetupsThatHaveNotSucceeded() {
+        workflow.run(workflow.begin(project("done"), "alice", "INITIAL", false));
+        when(argo.upsertApp(any(), eq("dev"))).thenThrow(new IllegalStateException("Argo CD is asleep"));
+        var stuck = workflow.run(workflow.begin(project("stuck"), "bob", "INITIAL", false));
+
+        List<Map<String, Object>> rows = workflow.unfinished();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .containsEntry("projectId", stuck.project().id)
+                .containsEntry("project", "stuck")
+                .containsEntry("startedBy", "bob")
+                .containsEntry("status", Operation.RETRY_SCHEDULED);
+        assertThat((List<?>) rows.get(0).get("steps")).hasSize(5);
+    }
+
     private Project project(String name) {
         Project p = new Project();
         p.name = name;

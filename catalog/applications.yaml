@@ -1,0 +1,116 @@
+# Details for apps. Apps onboarded in AIO appear automatically (component:<project>); entries here add owner,
+# system and dependencies. Apps outside AIO (sarvaika-blog) are declared in full.
+kind: component
+name: user-profile-manager
+title: Profile and sign-in
+owner: platform
+system: identity
+lifecycle: production
+links: [{title: Profile, url: https://profile.sarvaikam.com}]
+relations:
+  dependsOn: [resource:postgres-core]
+---
+kind: component
+name: sarvaikam-home
+title: sarvaikam.com home page
+owner: sarvaikam
+system: sarvaikam
+lifecycle: production
+---
+kind: component
+name: sarvaikam
+title: Sarvaikam app
+owner: sarvaikam
+system: sarvaikam
+---
+kind: component
+name: blog
+title: Blog
+owner: sarvaikam
+system: sarvaikam
+---
+kind: component
+name: sarvaika-blog
+title: Sarvaika Journal (blog.sarvaikam.com)
+type: service
+owner: sarvaikam
+system: sarvaikam
+tenant: sarvaikam
+lifecycle: production
+description: Applied by hand (ops/oracle/sarvaika-blog.yaml), not an AIO project.
+attributes: {namespace: dev, schema: sarvaika_blog}
+relations:
+  runsOn: [cluster:oracle]
+  dependsOn: [resource:postgres-core]
+---
+kind: component
+name: sample-app
+title: Sample app (CI smoke test)
+owner: platform
+system: experiments
+lifecycle: experimental
+---
+kind: component
+name: my-react-vite
+owner: platform
+system: experiments
+lifecycle: experimental
+---
+kind: component
+name: docgen
+owner: platform
+system: experiments
+lifecycle: experimental
+---
+kind: component
+name: docbucket
+owner: platform
+system: experiments
+lifecycle: experimental
+---
+kind: component
+name: checkaccess
+owner: platform
+system: experiments
+lifecycle: experimental
+---
+kind: hostname
+name: app.sarvaikam.com
+title: app.sarvaikam.com
+type: platform-route
+links: [{title: Open, url: https://app.sarvaikam.com}]
+relations:
+  routesTo: [component:aio-platform]
+  dependsOn: [resource:dns-sarvaikam-com, component:traefik]
+---
+kind: hostname
+name: profile.sarvaikam.com
+title: profile.sarvaikam.com
+type: platform-route
+links: [{title: Open, url: https://profile.sarvaikam.com}]
+relations:
+  routesTo: [component:user-profile-manager]
+  dependsOn: [resource:dns-sarvaikam-com, component:traefik]
+---
+kind: hostname
+name: blog.sarvaikam.com
+title: blog.sarvaikam.com
+type: platform-route
+links: [{title: Open, url: https://blog.sarvaikam.com}]
+relations:
+  routesTo: [component:sarvaika-blog]
+  dependsOn: [resource:dns-sarvaikam-com, component:traefik]
+---
+kind: hostname
+name: argocd.sarvaikam.com
+title: argocd.sarvaikam.com
+type: platform-route
+links: [{title: Open, url: https://argocd.sarvaikam.com}]
+relations:
+  routesTo: [component:argocd]
+  dependsOn: [resource:dns-sarvaikam-com, component:traefik]
+---
+kind: hostname
+name: sarvaikam.com
+relations:
+  dependsOn: [resource:dns-sarvaikam-com, component:traefik]

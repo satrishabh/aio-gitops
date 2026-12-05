@@ -1,0 +1,100 @@
+package com.aio.platform.web;
+
+import com.aio.platform.catalog.CatalogGraph;
+import com.aio.platform.catalog.CatalogModel;
+import com.aio.platform.catalog.CatalogService;
+import com.aio.platform.security.UserScope;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * System catalog (docs/SYSTEM-CATALOG.md): every system, component, resource, external service, environment, cluster,
+ * hostname, tenant and owner, and how they relate. Admins see everything; other users see their own projects' entities
+ * in full and what those connect to as summaries.
+ */
+@RestController
+@RequestMapping("/api/catalog")
+public class CatalogController {
+    private final CatalogService catalog;
+
+    public CatalogController(CatalogService catalog) {
+        this.catalog = catalog;
+    }
+
+    @GetMapping
+    public Map<String, Object> all() {
+        CatalogGraph g = visible();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("entities", g.entities().entrySet().stream().map(e -> json(e.getKey(), e.getValue())).toList());
+        out.put("relations", g.relations());
+        out.put("problems", g.problems());
+        out.put("builtAt", g.builtAt());
+        out.put("admin", UserScope.admin());
+        return out;
+    }
+
+    /** The vocabulary: kinds and relation types (with inverse names and how failures propagate). */
+    @GetMapping("/schema")
+    public Map<String, Object> schema() {
+        return Map.of(
+                "kinds", Arrays.stream(CatalogModel.Kind.values()).map(k -> Map.of("id", k.id(), "description", k.description)).toList(),
+                "relations", Arrays.stream(CatalogModel.RelationType.values())
+                        .map(t -> Map.of("id", t.id, "inverse", t.inverse, "propagation", t.propagation.name())).toList());
+    }
+
+    @GetMapping("/entity")
+    public Map<String, Object> entity(@RequestParam String ref) {
+        CatalogGraph g = visible();
+        var e = g.entities().get(ref);
+        if (e == null) throw new NoSuchElementException();
+        Map<String, Object> out = json(ref, e);
+        out.put("outgoing", g.outgoing(ref));
+        out.put("incoming", g.incoming(ref));
+        out.put("problems", g.problems().stream().filter(p -> p.where().equals(ref) || p.where().endsWith("(" + ref + ")")).toList());
+        return out;
+    }
+
+    /** What stops working or degrades if {@code ref} fails (within what the user may see). */
+    @GetMapping("/impact")
+    public Map<String, Object> impact(@RequestParam String ref) {
+        CatalogGraph full = catalog.graph();
+        CatalogGraph g = visible();
+        if (!g.entities().containsKey(ref)) throw new NoSuchElementException();
+        List<CatalogGraph.Affected> affected = full.impact(ref).stream().filter(a -> g.entities().containsKey(a.ref())).toList();
+        return Map.of("ref", ref, "affected", affected);
+    }
+
+    @PostMapping("/refresh")
+    public Map<String, Object> refresh() {
+        if (!UserScope.admin()) throw new SecurityException("only admins can reload the catalog");
+        CatalogGraph g = catalog.refresh();
+        return Map.of("entities", g.entities().size(), "relations", g.relations().size(), "problems", g.problems().size(),
+                "builtAt", g.builtAt());
+    }
+
+    private CatalogGraph visible() {
+        return catalog.visible();
+    }
+
+    public static Map<String, Object> json(String ref, CatalogModel.Entity e) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ref", ref);
+        m.put("kind", e.kind);
+        m.put("name", e.name);
+        m.put("title", e.title);
+        m.put("type", e.type);
+        m.put("description", e.description);
+        m.put("owner", e.owner);
+        m.put("system", e.system);
+        m.put("tenant", e.tenant);
+        m.put("lifecycle", e.lifecycle);
+        m.put("attributes", e.attributes);
+        m.put("links", e.links);
+        m.put("sources", e.sources);
+        return m;
+    }
+}

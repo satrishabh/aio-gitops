@@ -21,32 +21,36 @@ function setup(saved, legacy = false, blocked = false) {
 }
 test('manual modes apply immediately, notify subscribers, and survive system changes', () => {
   const app = setup('invalid')
-  assert.equal(app.getAppearance(), 'system')
+  assert.equal(app.getAppearance(), 'default')
   let updates = 0
   const unsubscribe = app.subscribeAppearance(() => updates++)
   app.setAppearance('dark')
   assert.equal(app.document.documentElement.dataset.theme, 'dark')
   assert.equal(app.document.documentElement.style.colorScheme, 'dark')
-  assert.equal(app.meta.content, '#000000')
+  assert.equal(app.meta.content, '#0B0F14')
   app.events.system()
   assert.equal(app.document.documentElement.dataset.theme, 'dark')
+  app.setAppearance('bright')
+  assert.equal(app.document.documentElement.dataset.theme, 'bright')
+  assert.equal(app.meta.content, '#FFFFFF')
   app.setAppearance('light')
-  assert.equal(app.document.documentElement.dataset.theme, 'light')
-  assert.equal(updates, 2)
+  assert.equal(app.getAppearance(), 'default', 'legacy "light" maps to default')
+  assert.equal(app.document.documentElement.dataset.theme, 'default')
+  assert.equal(updates, 3)
   unsubscribe()
   app.setAppearance('dark')
-  assert.equal(updates, 2)
+  assert.equal(updates, 3)
 })
 test('Auto follows live device changes including legacy media listeners', () => {
   for (const legacy of [false, true]) {
     const app = setup('light', legacy)
-    app.setAppearance('system')
+    app.setAppearance('auto')
     app.media.matches = true
     app.events.system()
     assert.equal(app.document.documentElement.dataset.theme, 'dark')
     app.media.matches = false
     app.events.system()
-    assert.equal(app.document.documentElement.dataset.theme, 'light')
+    assert.equal(app.document.documentElement.dataset.theme, 'default')
   }
 })
 test('cross-tab updates and cleared preferences stay synchronized', () => {
@@ -57,7 +61,10 @@ test('cross-tab updates and cleared preferences stay synchronized', () => {
   assert.equal(app.document.documentElement.dataset.theme, 'dark')
   app.save(null)
   app.events.storage({ key: null })
-  assert.equal(app.getAppearance(), 'system')
+  assert.equal(app.getAppearance(), 'default')
+  app.save('system')
+  app.events.storage({ key: 'aio-theme' })
+  assert.equal(app.getAppearance(), 'auto', 'legacy "system" maps to auto')
 })
 test('manual appearance works when browser storage is blocked', () => {
   const app = setup(null, false, true)

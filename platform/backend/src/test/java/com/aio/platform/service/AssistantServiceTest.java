@@ -48,7 +48,7 @@ class AssistantServiceTest {
     void onlyReadOnlyToolsAndOneProposalTool() {
         var names = AssistantService.TOOLS.stream().map(t -> t.name()).toList();
         assertEquals(List.of("list_projects", "get_project", "list_runs", "get_run", "get_step_log", "read_repo_file",
-                "list_connectors", "propose_action"), names);
+                "list_connectors", "search_catalog", "get_catalog_entity", "catalog_impact", "propose_action"), names);
         assertTrue(AssistantService.TOOLS.stream().allMatch(t -> t.strict().orElse(false)));
     }
 

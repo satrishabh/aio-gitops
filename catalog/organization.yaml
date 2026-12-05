@@ -1,0 +1,50 @@
+# Owners, tenants and systems (docs/SYSTEM-CATALOG.md). Owners are groups, never personal names or emails.
+kind: group
+name: platform
+title: Platform team
+description: Runs AIO, the Oracle core cluster, backups, DNS and the shared services.
+---
+kind: group
+name: sarvaikam
+title: Sarvaikam team
+description: Builds the sarvaikam.com websites and apps.
+---
+kind: tenant
+name: sarvaikam
+title: Sarvaikam
+description: Production tenant. Pods labelled aio.platform/tenant=sarvaikam only reach each other (docs/TENANT-ISOLATION.md).
+owner: sarvaikam
+---
+kind: tenant
+name: sandbox
+title: Sandbox
+description: Experiments and demos; cannot reach sarvaikam workloads.
+owner: platform
+---
+kind: system
+name: aio
+title: AIO delivery platform
+description: Onboards repositories, builds and scans images (Tekton), and deploys them through GitOps (Argo CD).
+owner: platform
+lifecycle: production
+links: [{title: AIO, url: https://app.sarvaikam.com}]
+---
+kind: system
+name: identity
+title: Sign-in (profile.sarvaikam.com)
+description: OIDC provider (realm aio) used by AIO and the apps.
+owner: platform
+lifecycle: production
+---
+kind: system
+name: sarvaikam
+title: Sarvaikam websites
+description: sarvaikam.com, the blog and related apps.
+owner: sarvaikam
+lifecycle: production
+---
+kind: system
+name: experiments
+title: Experiments and samples
+owner: platform
+lifecycle: experimental

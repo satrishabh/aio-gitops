@@ -1,0 +1,138 @@
+# What AIO runs on (docs/ORACLE-CORE-MIGRATION.md). Never put credentials here: the parser rejects them.
+kind: resource
+name: aio-core-vm
+title: Oracle VM aio-core
+type: virtual-machine
+owner: platform
+system: aio
+lifecycle: production
+description: Single always-free VM that runs the whole platform (k3s). SSH only from the admin's address.
+attributes: {shape: VM.Standard.A1.Flex, cpu: 4 OCPU, memory: 24 GB, arch: arm64, os: Ubuntu 24.04, region: ap-mumbai-1, publicIp: 130.210.102.35, disk: 150 GB}
+relations:
+  dependsOn: [external:oracle-cloud]
+---
+kind: cluster
+name: oracle
+title: Oracle core (k3s)
+owner: platform
+system: aio
+attributes: {distribution: k3s, version: v1.36.6+k3s1, networkPolicies: kube-router (built in)}
+relations:
+  runsOn: [resource:aio-core-vm]
+---
+kind: resource
+name: postgres-core
+title: Core PostgreSQL
+type: database
+owner: platform
+system: aio
+lifecycle: production
+description: One PostgreSQL instance, one schema per app (aio_platform, sarvaika_blog, ...). TLS only.
+attributes: {engine: PostgreSQL 18, namespace: aio-validation, statefulSet: postgres-rehearsal, database: aio_rehearsal}
+relations:
+  runsOn: [cluster:oracle]
+  backsUpTo: [resource:backups-local, resource:backups-offsite]
+---
+kind: resource
+name: backups-local
+title: Nightly database dumps (on the VM)
+type: backup
+owner: platform
+system: aio
+description: CronJob postgres-backup at 20:30 UTC; custom-format dump plus globals, kept 14 days on a volume of the same VM.
+attributes: {cronJob: aio-validation/postgres-backup, schedule: "30 20 * * *", retentionDays: 14}
+relations:
+  runsOn: [cluster:oracle]
+---
+kind: resource
+name: backups-offsite
+title: Encrypted off-VM backups
+type: backup
+owner: platform
+system: aio
+description: CronJob postgres-backup-offsite at 21:00 UTC encrypts the latest dump (AES-256 + HMAC) and uploads it with a write-only link.
+attributes: {cronJob: aio-validation/postgres-backup-offsite, schedule: "0 21 * * *", bucket: aio-backups, prefix: oracle-core/, versioning: true}
+relations:
+  dependsOn: [external:oci-object-storage]
+---
+kind: resource
+name: gitops-repo
+title: GitOps repository
+type: git-repository
+owner: platform
+system: aio
+description: Desired state of every app (apps/<app>/values-<env>.yaml), the chart, Tekton tasks and this catalog.
+links: [{title: Repository, url: https://github.com/satrishabh/aio-gitops}]
+relations:
+  dependsOn: [external:github]
+---
+kind: resource
+name: dns-sarvaikam-com
+title: DNS zone sarvaikam.com
+type: dns-zone
+owner: platform
+system: aio
+description: A records for @, app, profile, blog and argocd point at the core VM.
+relations:
+  dependsOn: [external:hostinger]
+---
+kind: component
+name: aio-platform
+title: AIO platform (UI + API)
+type: service
+owner: platform
+system: aio
+lifecycle: production
+description: Installed with Helm (helm/aio-platform, ops/oracle/aio-values.yaml), not through GitOps.
+attributes: {namespace: aio-platform, image: ghcr.io/satrishabh/aio-platform}
+links: [{title: AIO, url: https://app.sarvaikam.com}]
+relations:
+  runsOn: [cluster:oracle]
+  dependsOn: [resource:postgres-core, component:user-profile-manager, resource:gitops-repo, component:argocd, component:tekton, external:github, external:ghcr]
+---
+kind: component
+name: argocd
+title: Argo CD
+type: platform-service
+owner: platform
+system: aio
+description: Syncs apps from the GitOps repo into dev, staging and prod.
+attributes: {namespace: argocd, version: v3.5.6}
+links: [{title: Argo CD, url: https://argocd.sarvaikam.com}]
+relations:
+  runsOn: [cluster:oracle]
+  dependsOn: [resource:gitops-repo]
+---
+kind: component
+name: tekton
+title: Tekton Pipelines
+type: platform-service
+owner: platform
+system: aio
+description: Runs CI (clone, lint, test, scan, build, deploy) in namespace ci.
+attributes: {namespace: ci, version: v1.6.0}
+relations:
+  runsOn: [cluster:oracle]
+  dependsOn: [external:github, external:ghcr, external:public-registries]
+---
+kind: component
+name: traefik
+title: Traefik ingress
+type: ingress-controller
+owner: platform
+system: aio
+description: Public entry point on ports 80/443 (IngressClass aio-core).
+attributes: {namespace: aio-ingress, chart: 42.4.0}
+relations:
+  runsOn: [cluster:oracle]
+---
+kind: component
+name: cert-manager
+title: cert-manager
+type: platform-service
+owner: platform
+system: aio
+description: Issues and renews the Let's Encrypt certificates (HTTP-01).
+relations:
+  runsOn: [cluster:oracle]
+  dependsOn: [external:letsencrypt]

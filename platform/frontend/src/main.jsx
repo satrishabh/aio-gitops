@@ -18,6 +18,7 @@ import './styles.css'
 import './appearance.css'
 import './account.css'
 import './shell.css'
+import './catalog.css'
 import './overview.css'
 import './metrics.css'
 import './polish.css'
@@ -26,6 +27,7 @@ import './flow.css'
 import './clusters.css'
 import './services.css'
 import './assistant.css'
+import './operations.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

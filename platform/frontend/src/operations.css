@@ -1,0 +1,10 @@
+/* Operations page (admin): unfinished project setups and project deletions */
+.section-title { font-size: 1.05rem; margin: 22px 0 10px; }
+.op-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.8rem; }
+.op-step { white-space: nowrap; }
+.op-step.green > span:first-child { color: var(--green); }
+.op-step.red { color: var(--red); font-weight: 600; }
+.op-step.amber { color: var(--amber); }
+.op-step.gray { color: var(--muted); }
+.op-error { display: inline-block; max-width: 36ch; white-space: normal; overflow-wrap: anywhere; font-size: 0.76rem; }
+.op-actions { text-align: right; white-space: nowrap; }

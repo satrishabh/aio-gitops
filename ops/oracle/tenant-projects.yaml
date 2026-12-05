@@ -1,0 +1,56 @@
+# Per-tenant Argo CD projects for dedicated tenant namespaces (docs/TENANT-ISOLATION.md §6).
+# A tenant's apps may only deploy to <env>-<tenant>; a NetworkPolicy in those namespaces cannot select other tenants'
+# pods. Not applied automatically: an operator applies this once, before `POST /api/tenants/<tenant>/apply`.
+#
+#   sudo k3s kubectl apply -f ops/oracle/tenant-projects.yaml
+#
+# Then give AIO's Argo CD role access to the projects. Use a merge patch, never `kubectl apply` of a partial
+# argocd-rbac-cm (apply would drop the keys it does not list). Argo CD merges every policy.*.csv key:
+#
+#   sudo k3s kubectl -n argocd patch configmap argocd-rbac-cm --type merge -p "$(cat <<'JSON'
+#   {"data":{"policy.aio-tenants.csv":"p, role:aio-native, applications, *, apps-sandbox/*, allow\np, role:aio-native, logs, get, apps-sandbox/*, allow\np, role:aio-native, projects, get, apps-sandbox, allow\np, role:aio-native, applications, *, apps-sarvaikam/*, allow\np, role:aio-native, logs, get, apps-sarvaikam/*, allow\np, role:aio-native, projects, get, apps-sarvaikam, allow\n"}}
+#   JSON
+#   )"
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps-sandbox
+  namespace: argocd
+  labels: {aio.platform/tenant: sandbox}
+spec:
+  description: Sandbox tenant workloads (dedicated namespaces)
+  sourceRepos: [https://github.com/satrishabh/aio-gitops.git]
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: dev-sandbox}
+    - {server: https://kubernetes.default.svc, namespace: staging-sandbox}
+    - {server: https://kubernetes.default.svc, namespace: prod-sandbox}
+    - {name: '*', namespace: dev-sandbox}
+    - {name: '*', namespace: staging-sandbox}
+    - {name: '*', namespace: prod-sandbox}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: [{group: '*', kind: '*'}]
+  namespaceResourceBlacklist:
+    - {group: '', kind: ResourceQuota}
+    - {group: '', kind: LimitRange}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps-sarvaikam
+  namespace: argocd
+  labels: {aio.platform/tenant: sarvaikam}
+spec:
+  description: Sarvaikam tenant workloads (dedicated namespaces)
+  sourceRepos: [https://github.com/satrishabh/aio-gitops.git]
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: dev-sarvaikam}
+    - {server: https://kubernetes.default.svc, namespace: staging-sarvaikam}
+    - {server: https://kubernetes.default.svc, namespace: prod-sarvaikam}
+    - {name: '*', namespace: dev-sarvaikam}
+    - {name: '*', namespace: staging-sarvaikam}
+    - {name: '*', namespace: prod-sarvaikam}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: [{group: '*', kind: '*'}]
+  namespaceResourceBlacklist:
+    - {group: '', kind: ResourceQuota}
+    - {group: '', kind: LimitRange}

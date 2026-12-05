@@ -1,0 +1,60 @@
+# Third-party services the platform relies on.
+kind: external
+name: github
+title: GitHub
+type: source-control
+owner: platform
+description: Source repositories, webhooks that start CI, and the GitOps repository.
+links: [{title: GitHub, url: https://github.com/satrishabh}]
+---
+kind: external
+name: ghcr
+title: GitHub Container Registry
+type: container-registry
+owner: platform
+description: Every app image (ghcr.io/satrishabh/*); pulled with the ghcr-pull secret.
+---
+kind: external
+name: public-registries
+title: Docker Hub and Quay
+type: container-registry
+owner: platform
+description: CI step images (pinned by digest) and base images.
+---
+kind: external
+name: oracle-cloud
+title: Oracle Cloud (Always Free)
+type: cloud-provider
+owner: platform
+description: Compute for the core VM, region ap-mumbai-1. Stay within the always-free limits.
+---
+kind: external
+name: oci-object-storage
+title: OCI Object Storage
+type: object-storage
+owner: platform
+description: Private, versioned bucket for encrypted off-VM backups.
+relations:
+  dependsOn: [external:oracle-cloud]
+---
+kind: external
+name: hostinger
+title: Hostinger DNS
+type: dns-provider
+owner: platform
+description: Registrar and DNS for sarvaikam.com.
+---
+kind: external
+name: letsencrypt
+title: Let's Encrypt
+type: certificate-authority
+owner: platform
+description: Issues the TLS certificates (90 days, renewed by cert-manager).
+---
+kind: external
+name: azure
+title: Azure (AKS, frozen)
+type: cloud-provider
+owner: platform
+lifecycle: deprecated
+description: Former runtime. Frozen on 2026-12-05 and kept only for rollback until it is shut down.

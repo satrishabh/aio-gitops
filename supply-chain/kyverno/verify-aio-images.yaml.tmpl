@@ -34,7 +34,10 @@ spec:
   matchImageReferences:
     - glob: "__REGISTRY_PREFIX__/*"
   validationConfigurations:
-    mutateDigest: false
+    # Rewrite each verified image in the Pod to the digest that was verified, so the node pulls exactly that image
+    # even if its tag is later moved (GitOps values reference git-SHA tags, which a registry writer could overwrite).
+    mutateDigest: true
+    # Tag references are allowed (legacy CI writes tags); independent delivery already writes digests.
     verifyDigest: false
     required: false
   credentials:

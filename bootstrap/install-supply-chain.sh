@@ -6,6 +6,9 @@
 # Secret (created by gcp-setup.sh or by hand, see docs/README.md). Uses the current kubectl context.
 #
 #   POLICY_MODE=Audit (default) reports unsigned images in PolicyReports; POLICY_MODE=Deny blocks them.
+#   FAILURE_POLICY=Ignore (default) lets Pods start unchecked while Kyverno is unreachable (fail open);
+#   FAILURE_POLICY=Fail blocks them (fail closed) and is refused with fewer than 2 Kyverno admission replicas,
+#   because a single unavailable replica would then stop every app Pod in dev/staging/prod from starting.
 #   APP_REGISTRY is the registry prefix the platform pushes to (same variable as the platform, application.yml).
 set -euo pipefail
 
@@ -19,10 +22,15 @@ PUB_KEY_FILE="$ROOT/supply-chain/keys/chains.pub"
 step() { echo; echo "==> $*"; }
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
+FAILURE_POLICY="${FAILURE_POLICY:-Ignore}"
 case "$POLICY_MODE" in
   Audit) FAILURE_POLICY=Ignore ;;   # never block admission because Kyverno or the registry is unreachable
-  Deny)  FAILURE_POLICY=Fail ;;
+  Deny)  ;;
   *) fail "POLICY_MODE must be Audit or Deny" ;;
+esac
+case "$FAILURE_POLICY" in
+  Ignore|Fail) ;;
+  *) fail "FAILURE_POLICY must be Ignore or Fail" ;;
 esac
 for c in kubectl helm openssl; do command -v "$c" >/dev/null || fail "$c is required"; done
 [[ "$REGISTRY_PREFIX" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] || fail "APP_REGISTRY '$REGISTRY_PREFIX' is not a registry/namespace prefix"
@@ -65,6 +73,11 @@ kubectl -n tekton-chains get secret signing-secrets -o jsonpath='{.data.x509\.pe
 echo "public key: $PUB_KEY_FILE (safe to commit; Kyverno and cosign verify with it)"
 kubectl -n tekton-chains rollout restart deploy/tekton-chains-controller
 kubectl -n tekton-chains rollout status deploy/tekton-chains-controller --timeout=300s
+# Chains only has work while Tekton runs: sleep and wake with the Tekton controllers (Sablier group aio).
+# It signs completed TaskRuns it has not signed yet when it wakes, so nothing is missed while it sleeps.
+if kubectl get ns sablier >/dev/null 2>&1; then
+  kubectl -n tekton-chains label deploy tekton-chains-controller sablier.enable=true sablier.group=aio --overwrite
+fi
 
 step "Registry credentials for Chains (ci/registry-signing, used via the pipeline-runner service account)"
 copy_registry_secret registry-credentials ci registry-signing
@@ -87,7 +100,12 @@ else
   copy_registry_secret registry-credentials kyverno registry-read
 fi
 
-step "Policy aio-verify-signed-images (${POLICY_MODE}, registry ${REGISTRY_PREFIX})"
+if [ "$FAILURE_POLICY" = Fail ]; then
+  replicas="$(kubectl -n kyverno get deploy kyverno-admission-controller -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)"
+  [ "${replicas:-0}" -ge 2 ] || fail "FAILURE_POLICY=Fail needs at least 2 ready Kyverno admission replicas (have ${replicas:-0}); raise admissionController.replicas first"
+fi
+
+step "Policy aio-verify-signed-images (${POLICY_MODE}, failurePolicy ${FAILURE_POLICY}, registry ${REGISTRY_PREFIX})"
 awk -v mode="$POLICY_MODE" -v fp="$FAILURE_POLICY" -v reg="$REGISTRY_PREFIX" -v keyfile="$PUB_KEY_FILE" '
   /__PUBLIC_KEY__/ { while ((getline line < keyfile) > 0) print "            " line; next }
   { gsub(/__POLICY_MODE__/, mode); gsub(/__FAILURE_POLICY__/, fp); gsub(/__REGISTRY_PREFIX__/, reg); print }

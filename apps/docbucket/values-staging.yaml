@@ -10,12 +10,12 @@ pdb:
   enabled: false
 ingress:
   enabled: true
-  host: docbucket-staging.130.210.102.35.nip.io
+  host: docbucket-staging.52.140.55.184.nip.io
   tls: false
   issuer: gts
   forceHttps: true
   externalDns: false
-  className: aio-core
+  className: aio-azure
   controller: traefik
 spot:
   enabled: true

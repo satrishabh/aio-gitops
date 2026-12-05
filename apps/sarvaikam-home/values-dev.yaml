@@ -6,7 +6,7 @@ image:
 imagePullSecrets:
 - name: ghcr-pull
 ingress:
-  className: aio-core
+  className: aio-azure
   enabled: false
   controller: traefik
 nameOverride: sarvaikam-home

@@ -301,18 +301,34 @@ public class ClusterAccess {
     // ------------------------------------------------------------------ namespace baseline helpers
 
     /** default-deny ingress plus "from the ingress controller and the same namespace" (as on the hub's env namespaces). */
+    /** Pod label naming an app's tenant (helm/app tenant value; docs/TENANT-ISOLATION.md). */
+    static final String TENANT_LABEL = "aio.platform/tenant";
+
+    /**
+     * The env namespace baseline: deny all ingress; allow the ingress controller to every pod; allow same-namespace
+     * traffic only to pods without a tenant label. Pods with a tenant are reached by their own tenant through the
+     * chart's {@code <app>-same-tenant} policy. Applying these next to the former
+     * {@code allow-ingress-controller-and-same-namespace} changes nothing (policies add up); isolation starts when
+     * an operator deletes that former policy (docs/TENANT-ISOLATION.md, phase 2).
+     */
     static List<NetworkPolicy> networkPolicies(String ns, String ingressNamespace) {
         NetworkPolicy deny = new NetworkPolicyBuilder().withNewMetadata().withName("default-deny-ingress").withNamespace(ns)
                 .addToLabels(MANAGED, "true").endMetadata()
                 .withNewSpec().withNewPodSelector().endPodSelector().withPolicyTypes("Ingress").endSpec().build();
-        NetworkPolicy allow = new NetworkPolicyBuilder().withNewMetadata().withName("allow-ingress-controller-and-same-namespace")
+        NetworkPolicy ingress = new NetworkPolicyBuilder().withNewMetadata().withName("allow-ingress-controller")
                 .withNamespace(ns).addToLabels(MANAGED, "true").endMetadata()
                 .withNewSpec().withNewPodSelector().endPodSelector().withPolicyTypes("Ingress")
                 .addNewIngress()
                 .addNewFrom().withNewNamespaceSelector().addToMatchLabels("kubernetes.io/metadata.name", ingressNamespace).endNamespaceSelector().endFrom()
-                .addNewFrom().withNewPodSelector().endPodSelector().endFrom()
                 .endIngress().endSpec().build();
-        return List.of(deny, allow);
+        NetworkPolicy untenanted = new NetworkPolicyBuilder().withNewMetadata().withName("allow-same-namespace-untenanted")
+                .withNamespace(ns).addToLabels(MANAGED, "true").endMetadata()
+                .withNewSpec()
+                .withNewPodSelector().addNewMatchExpression().withKey(TENANT_LABEL).withOperator("DoesNotExist").endMatchExpression().endPodSelector()
+                .withPolicyTypes("Ingress")
+                .addNewIngress().addNewFrom().withNewPodSelector().endPodSelector().endFrom().endIngress()
+                .endSpec().build();
+        return List.of(deny, ingress, untenanted);
     }
 
     /** Binds the app role to aio-deployer in one namespace (the token may bind only that role). */

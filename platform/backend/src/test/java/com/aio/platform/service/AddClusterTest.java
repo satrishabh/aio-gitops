@@ -210,13 +210,29 @@ class AddClusterTest {
     }
 
     @Test
-    void networkPoliciesMatchTheHubBaseline() {
+    void networkPoliciesAllowTheIngressControllerAndSameNamespaceOnlyForUntenantedPods() {
         var nps = ClusterAccess.networkPolicies("edge", "ingress-nginx");
-        assertEquals(List.of("default-deny-ingress", "allow-ingress-controller-and-same-namespace"),
+        assertEquals(List.of("default-deny-ingress", "allow-ingress-controller", "allow-same-namespace-untenanted"),
                 nps.stream().map(n -> n.getMetadata().getName()).toList());
-        var from = nps.get(1).getSpec().getIngress().get(0).getFrom();
-        assertEquals("ingress-nginx", from.get(0).getNamespaceSelector().getMatchLabels().get("kubernetes.io/metadata.name"));
-        assertNotNull(from.get(1).getPodSelector());
         assertEquals(List.of("Ingress"), nps.get(0).getSpec().getPolicyTypes());
+        assertTrue(nps.get(0).getSpec().getIngress() == null || nps.get(0).getSpec().getIngress().isEmpty());
+
+        // every pod accepts the ingress controller, and nothing else through this policy
+        var ingress = nps.get(1).getSpec();
+        assertTrue(ingress.getPodSelector().getMatchLabels() == null || ingress.getPodSelector().getMatchLabels().isEmpty());
+        var from = ingress.getIngress().get(0).getFrom();
+        assertEquals(1, from.size());
+        assertEquals("ingress-nginx", from.get(0).getNamespaceSelector().getMatchLabels().get("kubernetes.io/metadata.name"));
+        assertNull(from.get(0).getPodSelector());
+
+        // same-namespace traffic only reaches pods without a tenant label
+        var untenanted = nps.get(2).getSpec();
+        var expr = untenanted.getPodSelector().getMatchExpressions().get(0);
+        assertEquals("aio.platform/tenant", expr.getKey());
+        assertEquals("DoesNotExist", expr.getOperator());
+        var sameNs = untenanted.getIngress().get(0).getFrom();
+        assertEquals(1, sameNs.size());
+        assertNotNull(sameNs.get(0).getPodSelector());
+        assertNull(sameNs.get(0).getNamespaceSelector());
     }
 }

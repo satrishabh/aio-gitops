@@ -14,6 +14,9 @@ export PATH="$HOME/.local/bin:$PATH" OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=T
 [ -s "$KEY_FILE" ] || { echo "no backup key at $KEY_FILE" >&2; exit 1; }
 remote() { ssh -i "$SSH_KEY" -o ConnectTimeout=20 "$VM" "$@"; }
 
+echo "==> SSH to the VM (checked first, so a failure cannot leave an unused upload link behind)"
+remote true || { echo "cannot SSH to $VM: is port 22 allowed from your current IP ($(curl -s -4 --max-time 8 https://checkip.amazonaws.com))?" >&2; exit 1; }
+
 echo "==> Bucket check (must be private and versioned)"
 oci os bucket get --namespace "$NS_OS" --bucket-name "$BUCKET" \
   --query 'data.{public:"public-access-type",versioning:versioning}' --output table

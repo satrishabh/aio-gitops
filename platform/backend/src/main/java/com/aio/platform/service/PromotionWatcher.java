@@ -97,7 +97,7 @@ public class PromotionWatcher {
         String sync = J.str(status, "sync", "status");
         String health = J.str(status, "health", "status");
         boolean scaledToZero = desired != null && desired.replicas() != null && desired.replicas() == 0;
-        boolean newImage = runsImage(status, p.imageRepo, pr.imageTag);
+        boolean newImage = runsImage(status, p.deployRepo(), pr.imageTag);
         // Synced/Healthy must describe our commit: before Argo CD fetches it, they describe the previous revision
         boolean atRevision = atRevision(gitops, status, pr.gitopsCommit);
 

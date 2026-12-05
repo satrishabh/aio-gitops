@@ -14,4 +14,9 @@ public class AppUser {
     public String avatarUrl;
     public Instant createdAt = Instant.now();
     public Instant lastLoginAt;
+    /** admin | business | community, from the identity provider's roles at the last login (null before V20). */
+    public String accessTier;
+    /** Set by an administrator: no sign-in, no API access, no background work on this user's behalf. */
+    public Instant suspendedAt;
+    public String suspendedBy;
 }

@@ -114,6 +114,15 @@ public class DomainService {
             throw new IllegalStateException(host + " already serves " + d.env + " (" + projectName(d.projectId) + "); one host can only route to one environment");
         });
 
+        // Routes of one host reuse its certificate Secret, which lives in one namespace (dedicated tenants have their own)
+        String ns = ClusterService.namespace(p, req.env());
+        sameHost.stream().filter(d -> !d.projectId.equals(p.id)).findFirst().ifPresent(d -> projects.findById(d.projectId)
+                .filter(other -> !ns.equals(ClusterService.namespace(other, d.env)))
+                .ifPresent(other -> {
+                    throw new IllegalStateException(host + " is routed to " + other.name + " in namespace "
+                            + ClusterService.namespace(other, d.env) + "; one host can only serve one namespace");
+                }));
+
         Domain d = new Domain();
         d.projectId = p.id;
         d.env = req.env();

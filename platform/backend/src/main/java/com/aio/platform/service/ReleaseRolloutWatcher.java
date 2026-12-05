@@ -81,7 +81,7 @@ public class ReleaseRolloutWatcher {
         String sync = J.str(status, "sync", "status");
         String health = J.str(status, "health", "status");
         boolean atRevision = PromotionWatcher.atRevision(gitops, status, run.releaseCommit);
-        boolean newImage = run.imageDigest != null && PromotionWatcher.runsImage(status, p.imageRepo, run.imageDigest);
+        boolean newImage = run.imageDigest != null && PromotionWatcher.runsImage(status, p.deployRepo(), run.imageDigest);
         boolean scaledToZero = desired != null && desired.replicas() != null && desired.replicas() == 0;
 
         if ("Synced".equals(sync) && "Healthy".equals(health) && atRevision && (newImage || scaledToZero)) {

@@ -18,6 +18,13 @@ public class BuildReleaseWorker {
     @org.springframework.beans.factory.annotation.Value("${app.runtime.workers-enabled:true}")
     boolean workersEnabled = true;
 
+    /** Field-injected to keep the constructor stable; null in unit tests that do not care. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    com.aio.platform.security.Entitlements entitlements;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    WorkloadPullSecrets pullSecrets;
+
     private final CiRunRepo runs;
     private final EntityManager entities;
     private final TransactionTemplate transactions;
@@ -59,8 +66,16 @@ public class BuildReleaseWorker {
             candidate.releaseMessage = invalid;
             return;
         }
+        String refusal = entitlements == null ? null : entitlements.refusal(candidate.releaseOwnerSubject);
+        if (refusal != null) {
+            candidate.releaseStatus = "BLOCKED";
+            candidate.releaseMessage = "Not released: " + refusal;
+            return;
+        }
         candidate.releaseAttempts++;
         try {
+            // external registry: the dev namespace needs the project's pull Secret before the tag points there
+            if (pullSecrets != null) pullSecrets.provision(project, "dev");
             // setTag compares existing desired state: recovery after a lost response does not create another commit.
             candidate.releaseCommit = gitops.setTag(project, "dev", candidate.imageDigest,
                     "platform: release run #" + id + " " + project.name + " dev");
@@ -69,8 +84,11 @@ public class BuildReleaseWorker {
             candidate.releaseMessage = "Desired image committed to GitOps; waiting for Argo CD to sync and report healthy";
             candidate.releaseNextAttempt = null;
         } catch (RuntimeException e) {
-            candidate.releaseStatus = candidate.releaseAttempts >= 8 ? "BLOCKED" : "RETRY_WAIT";
-            candidate.releaseMessage = "GitOps write could not be confirmed; reconcile destination before manual retry";
+            boolean permanent = OperationSupport.permanent(e);
+            candidate.releaseStatus = permanent || candidate.releaseAttempts >= 8 ? "BLOCKED" : "RETRY_WAIT";
+            candidate.releaseMessage = permanent
+                    ? "GitOps write was refused (" + OperationSupport.describe(e) + "); fix the cause, then retry"
+                    : "GitOps write could not be confirmed; reconcile destination before manual retry";
             candidate.releaseNextAttempt = Instant.now().plusSeconds(Math.min(300, 5L << Math.min(6, candidate.releaseAttempts)));
         }
     }
@@ -84,10 +102,10 @@ public class BuildReleaseWorker {
     static String invalidResult(CiRun run, Project project) {
         if (run.releaseOwnerSubject == null || !run.releaseOwnerSubject.equals(project.ownerSubject))
             return "Project ownership changed or is not bound";
-        if (!Objects.equals(run.releaseImageRepo, project.imageRepo)) return "Image destination changed";
+        if (!Objects.equals(run.releaseImageRepo, project.deployRepo())) return "Image destination changed";
         if (run.commitSha == null || !run.commitSha.matches("[a-f0-9]{40}")) return "Missing full source commit";
         if (run.imageDigest == null || !run.imageDigest.matches("sha256:[a-f0-9]{64}")) return "Missing immutable image digest";
-        if (run.imageUrl == null || !run.imageUrl.startsWith(project.imageRepo + ":")) return "Unexpected image destination";
+        if (run.imageUrl == null || !run.imageUrl.startsWith(project.deployRepo() + ":")) return "Unexpected image destination";
         if (run.gateOverridden || "NONE".equals(run.scanSeverity)) return "Automatic release requires an enforced vulnerability gate";
         if (run.scanSeverity == null || !java.util.Set.of("HIGH,CRITICAL", "CRITICAL").contains(run.scanSeverity))
             return "Unknown vulnerability policy";

@@ -92,7 +92,8 @@ public class ArgoCdService {
         String chartToRoot = "../".repeat(g.chartPath().split("/").length);
 
         Map<String, Object> spec = new LinkedHashMap<>();
-        spec.put("project", props.argocd().project());
+        Tenancy tenancy = Tenancy.current();
+        spec.put("project", tenancy == null ? props.argocd().project() : tenancy.argoProjectFor(p, props.argocd().project()));
         spec.put("source", Map.of(
                 "repoURL", g.repoUrl(),
                 "targetRevision", g.branch(),
@@ -177,6 +178,15 @@ public class ArgoCdService {
         argo.post().uri("/api/v1/applications/{n}/sync", name)
                 .body(Map.of("prune", true))
                 .retrieve().toBodilessEntity();
+    }
+
+    /** The Argo CD AppProject, or null when it does not exist or the platform may not read it. */
+    public Map<String, Object> getProject(String name) {
+        try {
+            return argo.get().uri("/api/v1/projects/{n}", name).retrieve().body(MAP);
+        } catch (HttpClientErrorException.NotFound | HttpClientErrorException.Forbidden e) {
+            return null;
+        }
     }
 
     /** Live resource tree (Deployment, ReplicaSet, Pods, Service, Ingress...) or null if the app is missing. */

@@ -94,7 +94,10 @@ public class ClusterService {
      */
     public static String namespace(Project p, String env) {
         EnvironmentRegistry r = EnvironmentRegistry.current();
-        return r == null ? env : r.namespaceOf(env);
+        String base = r == null ? env : r.namespaceOf(env);
+        Tenancy t = Tenancy.current();
+        String tenant = t == null ? null : t.dedicatedTenantOf(p);
+        return tenant == null ? base : Tenancy.namespace(base, tenant);
     }
 
     /** Namespace used by the earlier one-namespace-per-project-per-env layout (migrated away on reconcile). */
@@ -112,7 +115,28 @@ public class ClusterService {
      * {@code bootstrap/add-cluster.sh}: the platform holds no credentials for them, only Argo CD does.
      */
     public void ensureEnvironment(Project p, String env) {
-        ensureNamespace(env);
+        Tenancy t = Tenancy.current();
+        String tenant = t == null ? null : t.dedicatedTenantOf(p);
+        if (tenant == null) ensureNamespace(env);
+        else ensureTenantNamespace(env, tenant);
+    }
+
+    /**
+     * A dedicated tenant's namespace for an env ({@code <env namespace>-<tenant>}): the same baseline as the shared
+     * env namespace (Pod Security, LimitRange, NetworkPolicies, pull secret), plus the tenant label.
+     */
+    public void ensureTenantNamespace(String env, String tenant) {
+        String ns = Tenancy.namespace(environments.namespaceOf(env), tenant);
+        var cluster = clusters.clusterFor(env);
+        KubernetesClient client = clusters.inCluster(cluster) ? k8s : access.client(cluster.name());
+        if (client == null)
+            throw new IllegalStateException("cluster " + cluster.name() + " was not added from the portal: create " + ns
+                    + " there with bootstrap/add-cluster.sh");
+        applyBaseline(client, ns, env, cluster.ingressNamespace(), !clusters.inCluster(cluster));
+        client.namespaces().withName(ns).edit(n -> {
+            n.getMetadata().getLabels().put(ClusterAccess.TENANT_LABEL, tenant);
+            return n;
+        });
     }
 
     /**

@@ -57,14 +57,21 @@ public class ProfileOidcUserService extends OidcUserService {
                 && !subject.equals(existing.subject)).isPresent()) {
             throw new OAuth2AuthenticationException(new OAuth2Error("access_denied"), "Account identity conflict; contact an administrator");
         }
+        if (appUser.suspendedAt != null) {
+            audit.record(login, "login.denied", null, "suspended by " + appUser.suspendedBy, subject);
+            throw new OAuth2AuthenticationException(new OAuth2Error("access_denied"),
+                    "This AIO account is suspended; contact an administrator");
+        }
+        OidcUser result = withAioAuthorities(user, allowlistedUser, clientRoles);
         appUser.subject = subject;
         appUser.login = login;
         appUser.name = ProfileIdentity.name(user);
         appUser.avatarUrl = ProfileIdentity.avatarUrl(user);
         appUser.lastLoginAt = Instant.now();
+        appUser.accessTier = AioAuthorization.tier(result); // background work re-checks this (Entitlements)
         users.save(appUser);
         audit.record(login, "login", null, "issuer=user-profile-manager", subject);
-        return withAioAuthorities(user, allowlistedUser, clientRoles);
+        return result;
     }
 
     private boolean isAllowed(OidcUser user, Set<String> identityRoles) {

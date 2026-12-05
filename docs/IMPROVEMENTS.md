@@ -6,13 +6,19 @@ and do not block the next item.
 
 ## In review
 
-| PR | What |
-|----|------|
-| #51 | System catalog: `catalog/*.yaml` plus entities derived from AIO, `/catalog` page, impact analysis |
-| #52 | Assistant tools for the catalog (stacked on #51) |
-| #53 | Frontend CI: unit tests and production build on every frontend change |
-| #54 | Admin Operations page: unfinished project setups and deletions, with retry |
-| #47 | Supply chain (Chains + Kyverno, Audit mode). Installing it creates a signing key, which needs the owner's go-ahead |
+Merge in this order. #60 carries migrations V20–V22; the rest need no migration.
+
+| PR | What | Item |
+|----|------|------|
+| #60 | Entitlement re-checks and failure classes (V20), tenant namespaces (V21), external registry deploys (V22) | 3, 4, 5 |
+| #61 | `images.lock`: record the AIO image running since 2026-12-05 | ops |
+| #62 | Blog media volume and nightly encrypted media backup | 6 |
+| #63 | Catalog tab on the project page, catalog drift on Operations | 2 |
+| #64 | Scheduled jobs coordinated across replicas (advisory locks) | remaining item 6 in IMPLEMENTATION.md |
+| #47 | Supply chain (Chains + Kyverno, Audit mode). Installing it creates a signing key, which needs the owner's go-ahead | |
+
+Merged since the schedule was written: #51 catalog, #52 assistant catalog tools, #53 frontend CI, #54 Operations page,
+#56 release revisions (item 1, V19, deployed 2026-12-05).
 
 ## Next, in order
 
@@ -30,6 +36,12 @@ and do not block the next item.
    built in external registries can be deployed and promoted (remaining item 3).
 
 ## Waiting on the owner
+
+- After #60 merges: rebuild and deploy AIO (Flyway V20–V22), then apply `ops/oracle/tenant-projects.yaml` and the
+  Argo CD RBAC patch in its header, and move the sandbox tenant (docs/TENANT-ISOLATION.md §7).
+- After #62 merges: apply `ops/oracle/sarvaika-blog.yaml` together with the blog image upgrade (one restart), then run
+  `ops/oracle/setup-blog-media-backup.sh`.
+- Live acceptance of an external-registry deploy (#60, item 5) with a real registry and pull credential.
 
 - Create the GitHub App (docs/GITHUB-APP-SETUP.md) to unlock GitHub stage 2: repo creation and builds with
   installation-scoped tokens.

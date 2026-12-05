@@ -106,7 +106,7 @@ public class DeploymentPoller {
     private static String currentTag(Project p, Object status) {
         Object images = J.get(status, "summary", "images");
         if (!(images instanceof List<?> list)) return null;
-        String prefix = p.imageRepo + ":";
+        String prefix = p.deployRepo() + ":";
         for (Object o : list) {
             String img = String.valueOf(o);
             if (img.startsWith(p.imageRepo + "@sha256:")) return img.substring(p.imageRepo.length() + 1);

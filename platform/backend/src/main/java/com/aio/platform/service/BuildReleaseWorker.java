@@ -22,6 +22,9 @@ public class BuildReleaseWorker {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     com.aio.platform.security.Entitlements entitlements;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    WorkloadPullSecrets pullSecrets;
+
     private final CiRunRepo runs;
     private final EntityManager entities;
     private final TransactionTemplate transactions;
@@ -71,6 +74,8 @@ public class BuildReleaseWorker {
         }
         candidate.releaseAttempts++;
         try {
+            // external registry: the dev namespace needs the project's pull Secret before the tag points there
+            if (pullSecrets != null) pullSecrets.provision(project, "dev");
             // setTag compares existing desired state: recovery after a lost response does not create another commit.
             candidate.releaseCommit = gitops.setTag(project, "dev", candidate.imageDigest,
                     "platform: release run #" + id + " " + project.name + " dev");
@@ -97,10 +102,10 @@ public class BuildReleaseWorker {
     static String invalidResult(CiRun run, Project project) {
         if (run.releaseOwnerSubject == null || !run.releaseOwnerSubject.equals(project.ownerSubject))
             return "Project ownership changed or is not bound";
-        if (!Objects.equals(run.releaseImageRepo, project.imageRepo)) return "Image destination changed";
+        if (!Objects.equals(run.releaseImageRepo, project.deployRepo())) return "Image destination changed";
         if (run.commitSha == null || !run.commitSha.matches("[a-f0-9]{40}")) return "Missing full source commit";
         if (run.imageDigest == null || !run.imageDigest.matches("sha256:[a-f0-9]{64}")) return "Missing immutable image digest";
-        if (run.imageUrl == null || !run.imageUrl.startsWith(project.imageRepo + ":")) return "Unexpected image destination";
+        if (run.imageUrl == null || !run.imageUrl.startsWith(project.deployRepo() + ":")) return "Unexpected image destination";
         if (run.gateOverridden || "NONE".equals(run.scanSeverity)) return "Automatic release requires an enforced vulnerability gate";
         if (run.scanSeverity == null || !java.util.Set.of("HIGH,CRITICAL", "CRITICAL").contains(run.scanSeverity))
             return "Unknown vulnerability policy";

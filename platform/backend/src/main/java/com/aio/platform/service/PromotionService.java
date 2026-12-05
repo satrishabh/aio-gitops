@@ -30,6 +30,9 @@ public class PromotionService {
     @org.springframework.beans.factory.annotation.Autowired
     EnvironmentRegistry environments = EnvironmentRegistry.defaults();
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    WorkloadPullSecrets pullSecrets;
+
     private final PromotionRepo promotions;
     private final GitOpsService gitops;
     private final ArgoCdService argo;
@@ -216,6 +219,7 @@ public class PromotionService {
         try {
             String message = "platform: " + pr.kind.toLowerCase() + " " + p.name + " " + pr.toEnv + " -> " + pr.imageTag;
             boolean copy = Boolean.TRUE.equals(pr.copySettings) && pr.fromEnv != null;
+            if (pullSecrets != null) pullSecrets.provision(p, pr.toEnv);   // external registry: before the tag moves
             if (copy) {
                 String source = gitops.readRaw(p, pr.fromEnv).yaml();
                 Map<String, String> overrides = readOverrides(pr.envOverrides);

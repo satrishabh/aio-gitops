@@ -1,0 +1,79 @@
+# Off-VM copy of the nightly PostgreSQL backup (postgres-backup.yaml runs at 02:00 IST; this at 02:30 IST).
+# Encrypts the latest dump and globals with the owner's backup key (same scheme as the Azure exit backup:
+# openssl enc -aes-256-cbc -pbkdf2 -iter 300000, plus an HMAC-SHA256 of the ciphertext) and PUTs them to the private,
+# versioned OCI bucket aio-backups under oracle-core/ through a write-only pre-authenticated request (no read, no
+# listing). Secret aio-backup-offsite (keys: backup.key, par-url) is created by setup-offsite-backup.sh, run by the
+# owner. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in X.enc -out X -pass file:~/.config/aio/backup.key
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: postgres-backup-offsite, namespace: aio-validation}
+data:
+  encrypt.sh: |
+    #!/bin/sh
+    set -eu
+    [ -s /backups/.latest ] || { echo "no /backups/.latest yet"; exit 1; }
+    for f in $(cat /backups/.latest); do
+      [ -s "/backups/$f" ] || { echo "missing /backups/$f"; exit 1; }
+      openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -in "/backups/$f" -out "/work/$f.enc" \
+        -pass file:/etc/offsite/backup.key
+      openssl dgst -sha256 -hmac "$(cat /etc/offsite/backup.key)" -r "/work/$f.enc" | cut -d' ' -f1 > "/work/$f.enc.hmac"
+      # prove the copy decrypts before it leaves the VM
+      openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in "/work/$f.enc" -pass file:/etc/offsite/backup.key \
+        | cmp -s - "/backups/$f" || { echo "decrypt check failed for $f"; exit 1; }
+      echo "encrypted $f ($(wc -c < "/work/$f.enc") bytes)"
+    done
+  upload.sh: |
+    #!/bin/sh
+    set -eu
+    base="$(sed 's#/o/.*$#/o/#' /etc/offsite/par-url)"   # PAR URL up to /o/; object names carry the prefix
+    for f in /work/*; do
+      name="oracle-core/$(date -u +%Y/%m)/$(basename "$f")"
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors -X PUT --upload-file "$f" "$base$name")
+      [ "$code" = 200 ] || { echo "upload $name failed: HTTP $code"; exit 1; }
+      echo "uploaded $name"
+    done
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: postgres-backup-offsite, namespace: aio-validation}
+spec:
+  schedule: "0 21 * * *"           # 02:30 IST, 30 min after postgres-backup
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata: {labels: {app: postgres-backup-offsite}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999, runAsNonRoot: true}
+          initContainers:
+            - name: encrypt
+              image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+              command: [sh, /scripts/encrypt.sh]
+              resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backups, mountPath: /backups, readOnly: true}
+                - {name: work, mountPath: /work}
+                - {name: offsite, mountPath: /etc/offsite, readOnly: true}
+          containers:
+            - name: upload
+              image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+              command: [sh, /scripts/upload.sh]
+              resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 128Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work, readOnly: true}
+                - {name: offsite, mountPath: /etc/offsite, readOnly: true}
+          volumes:
+            - {name: scripts, configMap: {name: postgres-backup-offsite}}
+            - {name: backups, persistentVolumeClaim: {claimName: postgres-backups}}
+            - {name: work, emptyDir: {sizeLimit: 2Gi}}
+            - {name: offsite, secret: {secretName: aio-backup-offsite, defaultMode: 0440}}

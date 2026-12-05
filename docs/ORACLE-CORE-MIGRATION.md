@@ -140,6 +140,11 @@ Lessons from the 2026-12-05 cutover:
 after cutover would be lost on rollback, so decide within the first hours.
 
 ### Step 7. After
+- Off-VM backups: `bash ops/oracle/setup-offsite-backup.sh` (owner-run; it creates a credential). Every night at
+  02:30 IST `postgres-backup-offsite` encrypts the latest dump with the owner's backup key and uploads it to the
+  private, versioned bucket `aio-backups` under `oracle-core/YYYY/MM/` through a write-only link (no read, no
+  listing; expires 2027-12-01, re-run the script before then). Restore: download with your own OCI credentials,
+  `openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in X.enc -out X -pass file:~/.config/aio/backup.key`.
 - Copy backups off the VM weekly until the S3 upload exists:
   `kubectl -n aio-validation cp $(kubectl -n aio-validation get pod -l app=postgres-backup -o name | tail -1 | cut -d/ -f2):/backups ./backups`
   (or run a pod mounting `postgres-backups`).

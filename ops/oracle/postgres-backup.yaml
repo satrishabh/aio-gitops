@@ -1,7 +1,6 @@
 # Nightly PostgreSQL backup on the Oracle core: the AKS backup.sh unchanged (custom-format dump of aio_rehearsal,
 # verified with pg_restore --list, plus roles; 14 days kept), written to a local-path volume on the VM.
-# NOT off-site: the copy lives on the same VM until the S3 upload exists (AWS phase). Until then copy it off weekly:
-#   kubectl -n aio-validation cp <backup-pod>:/backups ./backups   (docs/ORACLE-CORE-MIGRATION.md, "Backups").
+# Copied off the VM, encrypted, by postgres-backup-offsite.yaml (OCI Object Storage; setup-offsite-backup.sh).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata: {name: postgres-backups, namespace: aio-validation}

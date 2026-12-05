@@ -61,6 +61,18 @@ public class GitHubClient {
         gh.put().uri(contentsUri(owner, repo, path)).body(body).retrieve().toBodilessEntity();
     }
 
+    /** Names of the files (not folders) directly in {@code path}; empty if the folder does not exist. */
+    public List<String> listFiles(String owner, String repo, String path, String ref) {
+        try {
+            List<Map<String, Object>> entries = gh.get().uri(contentsUri(owner, repo, path) + "?ref={ref}", ref)
+                    .retrieve().body(new ParameterizedTypeReference<>() {});
+            return entries == null ? List.of() : entries.stream().filter(e -> "file".equals(e.get("type")))
+                    .map(e -> String.valueOf(e.get("name"))).sorted().toList();
+        } catch (HttpClientErrorException.NotFound e) {
+            return List.of();
+        }
+    }
+
     private static String contentsUri(String owner, String repo, String path) {
         for (String s : new String[]{owner, repo, path}) {
             if (!s.matches("[A-Za-z0-9_./-]+") || s.contains("..")) throw new IllegalArgumentException("unsafe path: " + s);

@@ -26,16 +26,17 @@ import PipelinesCd from './pages/PipelinesCd.jsx'
 import Security from './pages/Security.jsx'
 import ScanDetail from './pages/ScanDetail.jsx'
 import NotFound from './pages/NotFound.jsx'
+import Catalog from './pages/Catalog.jsx'
 
 const CRUMBS = [
   [/^\/$/, 'Overview'], [/^\/projects$/, 'Projects'], [/^\/projects\/\d+\/cd\//, 'Projects / CD'], [/^\/projects\/\d+/, 'Projects / Project'],
   [/^\/runs\//, 'Pipelines / CI run'], [/^\/new/, 'New project'], [/^\/approvals/, 'Approvals'],
-  [/^\/metrics/, 'Delivery metrics'], [/^\/audit/, 'Audit log'], [/^\/templates/, 'Templates'], [/^\/clusters/, 'Clusters'], [/^\/connectors/, 'Connectors'], [/^\/assistant/, 'Assistant'],
+  [/^\/metrics/, 'Delivery metrics'], [/^\/audit/, 'Audit log'], [/^\/templates/, 'Templates'], [/^\/clusters/, 'Clusters'], [/^\/connectors/, 'Connectors'], [/^\/catalog/, 'System catalog'], [/^\/assistant/, 'Assistant'],
   [/^\/pipelines\/ci/, 'Pipelines / CI'], [/^\/pipelines\/cd/, 'Pipelines / CD'], [/^\/pipelines\/security/, 'Pipelines / Security'],
   [/^\/scans\//, 'Pipelines / Security scan'],
 ]
 
-/** The five navigation groups, filtered by access tier exactly as the routes are. */
+/** The navigation groups, filtered by access tier exactly as the routes are. */
 function navGroups(me, pending) {
   const community = me.accessTier === 'community'
   const admin = me.accessTier === 'admin'
@@ -49,6 +50,7 @@ function navGroups(me, pending) {
       ]),
     ] },
   ]
+  groups.push({ key: 'catalog', label: 'Catalog', match: /^\/catalog(\/|$)/, items: [{ to: '/catalog', label: 'System catalog', icon: 'compass' }] })
   if (!community) groups.push({ key: 'pipelines', label: 'Pipelines', match: /^\/(pipelines|runs|scans)(\/|$)/, items: [
     { to: '/pipelines/ci', label: 'CI', icon: 'zap', also: /^\/runs\// },
     { to: '/pipelines/cd', label: 'CD', icon: 'rocket' },
@@ -273,6 +275,7 @@ export default function App() {
               <Route path="/metrics" element={<Metrics />} />
               <Route path="/clusters" element={<Clusters />} />
               <Route path="/connectors" element={<Connectors />} />
+              <Route path="/catalog" element={<Catalog />} />
               {!community && <Route path="/assistant" element={<Assistant />} />}
               <Route path="/audit" element={<Audit />} />
               <Route path="/pipelines/ci" element={<PipelinesCi />} />

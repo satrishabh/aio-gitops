@@ -3,7 +3,6 @@ package com.aio.platform.web;
 import com.aio.platform.catalog.CatalogGraph;
 import com.aio.platform.catalog.CatalogModel;
 import com.aio.platform.catalog.CatalogService;
-import com.aio.platform.repo.ProjectRepo;
 import com.aio.platform.security.UserScope;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -21,11 +20,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/catalog")
 public class CatalogController {
     private final CatalogService catalog;
-    private final ProjectRepo projects;
 
-    public CatalogController(CatalogService catalog, ProjectRepo projects) {
+    public CatalogController(CatalogService catalog) {
         this.catalog = catalog;
-        this.projects = projects;
     }
 
     @GetMapping
@@ -80,11 +77,10 @@ public class CatalogController {
     }
 
     private CatalogGraph visible() {
-        CatalogGraph g = catalog.graph();
-        return UserScope.admin() ? g : g.view(catalog.refsOf(UserScope.projects(projects)));
+        return catalog.visible();
     }
 
-    private static Map<String, Object> json(String ref, CatalogModel.Entity e) {
+    public static Map<String, Object> json(String ref, CatalogModel.Entity e) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ref", ref);
         m.put("kind", e.kind);

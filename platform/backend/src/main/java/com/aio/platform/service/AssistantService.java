@@ -73,6 +73,9 @@ public class AssistantService {
             You are the AIO assistant, built into the AIO delivery platform (CI with Tekton, CD with Argo CD, open-source
             connectors managed from a catalog). You help the signed-in user understand and fix their projects: why a CI
             run failed, what a log line means, what to change in their code or Dockerfile, which connector to use.
+            The system catalog (search_catalog, get_catalog_entity, catalog_impact) maps every system, app, resource and
+            external service, who owns it and what depends on what; use it for ownership, dependency and "what breaks if"
+            questions.
 
             Use the tools to look things up instead of guessing; quote run ids, step names and file paths you used.
             Tools only show what this user is allowed to see.
@@ -312,6 +315,16 @@ public class AssistantService {
                     List.of("project_id", "path", "ref")),
             tool("list_connectors", "Open-source tools on the platform: status, version, license, last test (admins only).",
                     Map.of(), List.of()),
+            tool("search_catalog", "Search the system catalog (systems, components, resources, external services, environments, "
+                            + "clusters, hostnames, tenants, owners). Returns refs like component:sarvaikam.",
+                    Map.of("query", Map.of("type", "string", "description", "words to match in name, title, type or description; empty for all"),
+                            "kind", Map.of("type", "string", "description", "one kind to filter on, or empty")),
+                    List.of("query", "kind")),
+            tool("get_catalog_entity", "One catalog entity with its owner, system, attributes and relations (dependsOn, runsOn, "
+                            + "deployedTo, routesTo, partOf, ...), incoming and outgoing.",
+                    Map.of("ref", Map.of("type", "string", "description", "kind:name, e.g. resource:postgres-core")), List.of("ref")),
+            tool("catalog_impact", "What stops working or degrades if a catalog entity fails, each with the dependency path.",
+                    Map.of("ref", Map.of("type", "string", "description", "kind:name")), List.of("ref")),
             tool("propose_action", "Propose an action for the user to approve. Nothing runs until they press Approve. "
                             + "Actions: trigger_ci (target: project id), rerun_run (target: run id), "
                             + "test_connector / enable_connector / rollback_connector / disable_connector (target: connector id).",

@@ -41,13 +41,15 @@ public class AssistantController {
     private final RunStepRepo steps;
     private final GitHubClient github;
     private final AuditService audit;
+    private final com.aio.platform.catalog.CatalogService catalog;
     private final ObjectMapper json = JsonMapper.builderWithJackson2Defaults()
             .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 
     public AssistantController(AssistantService assistant, ProjectController projectsApi, RunController runsApi,
                                ConnectorController connectorsApi, ProjectRepo projects, CiRunRepo runs, RunStepRepo steps,
-                               GitHubClient github, AuditService audit) {
+                               GitHubClient github, AuditService audit, com.aio.platform.catalog.CatalogService catalog) {
         this.assistant = assistant;
+        this.catalog = catalog;
         this.projectsApi = projectsApi;
         this.runsApi = runsApi;
         this.connectorsApi = connectorsApi;
@@ -161,6 +163,41 @@ public class AssistantController {
                 yield f == null ? "File not found: " + path + " at " + ref : f.content();
             }
             case "list_connectors" -> write(connectorsApi.list());   // admin-only: throws for other users
+            case "search_catalog" -> {
+                String q = String.valueOf(in.getOrDefault("query", "")).trim().toLowerCase(java.util.Locale.ROOT);
+                String kind = String.valueOf(in.getOrDefault("kind", "")).trim();
+                var g = catalog.visible();
+                yield write(g.entities().values().stream()
+                        .filter(e -> kind.isEmpty() || e.kind.equals(kind))
+                        .filter(e -> q.isEmpty() || java.util.stream.Stream.of(e.ref(), e.title, e.type, e.description)
+                                .anyMatch(v -> v != null && v.toLowerCase(java.util.Locale.ROOT).contains(q)))
+                        .limit(60)
+                        .map(e -> {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            m.put("ref", e.ref());
+                            m.put("title", e.title);
+                            m.put("type", e.type);
+                            m.put("owner", e.owner);
+                            m.put("system", e.system);
+                            return m;
+                        }).toList());
+            }
+            case "get_catalog_entity" -> {
+                String ref = String.valueOf(in.get("ref")).trim();
+                var g = catalog.visible();
+                var e = g.entities().get(ref);
+                if (e == null) yield "No catalog entity " + ref + " (or not visible to this user)";
+                Map<String, Object> m = CatalogController.json(ref, e);
+                m.put("outgoing", g.outgoing(ref));
+                m.put("incoming", g.incoming(ref));
+                yield write(m);
+            }
+            case "catalog_impact" -> {
+                String ref = String.valueOf(in.get("ref")).trim();
+                var g = catalog.visible();
+                if (!g.entities().containsKey(ref)) yield "No catalog entity " + ref + " (or not visible to this user)";
+                yield write(catalog.graph().impact(ref).stream().filter(a -> g.entities().containsKey(a.ref())).toList());
+            }
             default -> throw new IllegalArgumentException("Unknown tool " + name);
         };
     }

@@ -60,6 +60,7 @@ public class CatalogService {
     private final AttachedServiceRepo attached;
     private final GitOpsService gitops;
     private volatile CatalogGraph cached;
+    private volatile String fingerprint = "";
 
     public CatalogService(GitHubClient github, AppProperties props, ProjectRepo projects, EnvironmentRegistry environments,
                           ClusterRecordRepo clusters, DomainRepo domains, AttachedServiceRepo attached, GitOpsService gitops) {
@@ -73,14 +74,23 @@ public class CatalogService {
         this.gitops = gitops;
     }
 
+    /**
+     * The cached catalog, rebuilt after {@link #TTL} or as soon as a project is onboarded, renamed or deleted, so a new
+     * project shows up in the catalog (and in drift) right away instead of up to five minutes later.
+     */
     public CatalogGraph graph() {
         CatalogGraph g = cached;
-        return g != null && g.builtAt().isAfter(Instant.now().minus(TTL)) ? g : refresh();
+        return g != null && g.builtAt().isAfter(Instant.now().minus(TTL)) && projectsFingerprint().equals(fingerprint)
+                ? g : refresh();
     }
 
     public synchronized CatalogGraph refresh() {
         CatalogGraph g = cached;
-        if (g != null && g.builtAt().isAfter(Instant.now().minusSeconds(5))) return g;   // a concurrent caller just built it
+        String current = projectsFingerprint();
+        if (g != null && g.builtAt().isAfter(Instant.now().minusSeconds(5)) && current.equals(fingerprint)) {
+            return g;   // a concurrent caller just built it
+        }
+        fingerprint = current;
         List<Problem> problems = new ArrayList<>();
         List<Entity> declared = readDeclared(problems);
         List<Entity> derived = derive(problems);
@@ -88,6 +98,11 @@ public class CatalogService {
         log.info("catalog: {} entities, {} relations, {} problems", cached.entities().size(), cached.relations().size(),
                 cached.problems().size());
         return cached;
+    }
+
+    /** Which projects exist (ids and names): one small query, much cheaper than rebuilding the catalog. */
+    private String projectsFingerprint() {
+        return projects.findAll().stream().map(p -> p.id + "=" + p.name).sorted().collect(Collectors.joining(","));
     }
 
     /** The catalog as the current user may see it: everything for admins, own projects plus neighbours otherwise. */
@@ -250,7 +265,7 @@ public class CatalogService {
     }
 
     /** Lowercases and replaces anything outside [a-z0-9.-] so every derived name is a valid catalog name. */
-    static String slug(String s) {
+    public static String slug(String s) {
         String x = String.valueOf(s).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9.-]+", "-").replaceAll("-{2,}", "--")
                 .replaceAll("^[.-]+|[.-]+$", "");
         if (x.length() > 63) x = x.substring(0, 63).replaceAll("[.-]+$", "");

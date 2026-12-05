@@ -1,5 +1,6 @@
 # blog.sarvaikam.com (Sarvaika Journal): applied by hand on AKS, not an AIO project. Exported from the live AKS
 # objects on 2026-12-03 with cluster-assigned fields removed. __IMAGE__ is filled from images.lock (sarvaika-blog).
+# Tenant sarvaikam (docs/TENANT-ISOLATION.md): pod label plus sarvaika-blog-same-tenant, as the app chart renders them.
 ---
 {
  "apiVersion": "apps/v1",
@@ -26,7 +27,8 @@
    "metadata": {
     "annotations": {},
     "labels": {
-     "app.kubernetes.io/name": "sarvaika-blog"
+     "app.kubernetes.io/name": "sarvaika-blog",
+     "aio.platform/tenant": "sarvaikam"
     }
    },
    "spec": {
@@ -175,3 +177,18 @@
   "type": "ClusterIP"
  }
 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sarvaika-blog-same-tenant
+  namespace: dev
+  labels: {app.kubernetes.io/name: sarvaika-blog, aio.platform/tenant: sarvaikam}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: sarvaika-blog}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {aio.platform/tenant: sarvaikam}

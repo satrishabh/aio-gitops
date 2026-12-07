@@ -125,7 +125,7 @@ public class GitOpsService {
         String path = valuesPath(g, p.name, env);
         var file = github.getFile(g.owner(), g.repo(), path, g.branch());
         if (file == null) throw new IllegalStateException("values file missing: " + path);
-        String updated = ensureRunning(normalize(replaceTag(file.content(), tag)));
+        String updated = ensureRunning(normalize(replaceTag(withWorkloadImage(file.content(), p), tag)));
         cache.remove(p.name + "/" + env);
         if (updated.equals(file.content())) return lastCommitOf(path);
         return github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
@@ -169,8 +169,8 @@ public class GitOpsService {
         String path = valuesPath(g, p.name, env);
         var file = github.getFile(g.owner(), g.repo(), path, g.branch());
         if (file == null) throw new IllegalStateException("values file missing: " + path);
-        String updated = ensureRunning(normalize(replaceTag(settings.apply(file.content()), tag)));
-        validateValues(updated, p.imageRepo, env);
+        String updated = ensureRunning(normalize(replaceTag(withWorkloadImage(settings.apply(file.content()), p), tag)));
+        validateValues(updated, p.deployRepo(), env);
         cache.remove(p.name + "/" + env);
         if (updated.equals(file.content())) return lastCommitOf(path);
         return github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
@@ -266,7 +266,11 @@ public class GitOpsService {
      * committed since, the save is refused instead of overwriting their change.
      */
     public void writeRaw(Project p, String env, String yaml, String sha, String message) {
-        validateValues(yaml, p.imageRepo, environments.isProdLike(env) ? "prod" : env);
+        // before the first external release the file may still name the managed repository: both are accepted
+        String current = J.str(new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(
+                new org.yaml.snakeyaml.LoaderOptions())).load(yaml == null ? "" : yaml), "image", "repository");
+        String allowed = p.workloadImageRepo != null && p.imageRepo != null && p.imageRepo.equals(current) ? p.imageRepo : p.deployRepo();
+        validateValues(yaml, allowed, environments.isProdLike(env) ? "prod" : env);
         var g = props.gitops();
         String path = valuesPath(g, p.name, env);
         var file = github.getFile(g.owner(), g.repo(), path, g.branch());
@@ -419,6 +423,39 @@ public class GitOpsService {
         if (updated.equals(file.content())) return false;
         github.putFile(g.owner(), g.repo(), path, g.branch(), updated, file.sha(), message);
         return true;
+    }
+
+    /**
+     * For a project with an approved external registry: {@code image.repository} becomes that registry, and the
+     * project's workload pull Secret is listed in {@code imagePullSecrets}. Unchanged for the managed registry.
+     */
+    static String withWorkloadImage(String yaml, Project p) {
+        if (p.workloadImageRepo == null) return yaml;
+        return withPullSecret(withImageRepository(yaml, p.workloadImageRepo), WorkloadPullSecrets.secretName(p));
+    }
+
+    static String withImageRepository(String yaml, String repo) {
+        Matcher image = Pattern.compile("(?m)^image:[ \\t]*\\R").matcher(yaml);
+        if (!image.find()) throw new IllegalStateException("no image: block in values file");
+        int start = image.end();
+        Matcher next = Pattern.compile("(?m)^\\S").matcher(yaml);
+        int stop = next.find(start) ? next.start() : yaml.length();
+        String block = yaml.substring(start, stop);
+        Matcher line = Pattern.compile("(?m)^([ \\t]+repository:[ \\t]*).*$").matcher(block);
+        String updated = line.find()
+                ? block.substring(0, line.start()) + line.group(1) + repo + block.substring(line.end())
+                : "  repository: " + repo + "\n" + block;
+        return yaml.substring(0, start) + updated + yaml.substring(stop);
+    }
+
+    static String withPullSecret(String yaml, String secret) {
+        Matcher header = Pattern.compile("(?m)^imagePullSecrets:[ \\t]*\\R").matcher(yaml);
+        if (!header.find()) return (yaml.endsWith("\n") ? yaml : yaml + "\n") + "imagePullSecrets:\n  - name: " + secret + "\n";
+        Matcher next = Pattern.compile("(?m)^\\S").matcher(yaml);
+        int stop = next.find(header.end()) ? next.start() : yaml.length();
+        if (Pattern.compile("(?m)^\\s*-\\s*name:\\s*[\"']?" + Pattern.quote(secret) + "[\"']?\\s*$")
+                .matcher(yaml.substring(header.end(), stop)).find()) return yaml;
+        return yaml.substring(0, header.end()) + "  - name: " + secret + "\n" + yaml.substring(header.end());
     }
 
     /** Adds the pull secret if missing; parks placeholder envs at 0 replicas. */

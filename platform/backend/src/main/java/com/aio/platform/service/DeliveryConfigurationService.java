@@ -19,6 +19,7 @@ public class DeliveryConfigurationService {
         project.deliveryConfigHash = config.hash();
         project.registryPushConnection = config.pushConnection();
         project.registryPullConnection = config.pullConnection();
+        project.workloadImageRepo = "external".equals(config.mode()) ? config.host() + "/" + config.repository() : null;
         project.requestedArtifactTier = config.requestedTier();
         projects.save(project);
         return config;
@@ -31,7 +32,6 @@ public class DeliveryConfigurationService {
             throw new IllegalArgumentException("Source delivery configuration changed; review and approve the default-branch configuration first");
         if ("external".equals(config.mode())) {
             if ("PR".equals(trigger)) throw new IllegalArgumentException("Pull-request builds cannot use private registry connections");
-            if (deploy) throw new IllegalArgumentException("External registry builds currently require build-only mode; workload pull provisioning is pending");
             checkConnections(project, config);
         }
         return new Prepared(sha, config);

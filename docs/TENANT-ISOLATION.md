@@ -104,3 +104,38 @@ done
   short Service names, so a tenant moves as one unit.
 - **Enforcement engine:** on the Oracle core (k3s) NetworkPolicies are enforced by k3s's built-in kube-router
   controller; nothing extra to install.
+
+## 7. Dedicated tenant namespaces (phase 3)
+
+Implemented in the platform, opt-in per tenant. A dedicated tenant's projects deploy into `<env>-<tenant>`
+(`dev-sandbox`, `staging-sandbox`, `prod-sandbox`) under the Argo CD project `apps-<tenant>`, whose destinations are
+only those namespaces. A NetworkPolicy selects pods of its own namespace only, so an app can no longer open another
+tenant's pods (§6, second limit); namespace RBAC, quotas and blast radius become per tenant.
+
+How the platform knows the tenant: `TenantNamespaces.sync` mirrors each project's GitOps `tenant:` value (from the
+first environment's values file) into `projects.tenant` every 10 minutes (`POST /api/tenants/sync` runs it now).
+GitOps stays the source of truth.
+
+**What blocks a move** (`GET /api/tenants/<tenant>/plan` lists them; apply refuses while any remain):
+- the tenant is not in `AIO_DEDICATED_TENANTS`;
+- the Argo CD project `apps-<tenant>` is missing or not readable by AIO;
+- a project of the tenant has an attached service: its volumes and Secrets stay in the old namespace;
+- a host is shared with a project of another tenant: routes of one host share one certificate Secret, which lives in
+  one namespace. New domains are refused for the same reason.
+
+**Rollout, one tenant at a time** (start with `sandbox`):
+
+1. Apply `ops/oracle/tenant-projects.yaml` and the `argocd-rbac-cm` merge patch in its header.
+2. Set `AIO_DEDICATED_TENANTS=sandbox` on AIO: `helm upgrade aio-platform <chart> -n aio-platform --reuse-values --set config.AIO_DEDICATED_TENANTS=sandbox` (restarts the pod). From now on the platform *places*
+   sandbox projects in `*-sandbox` (onboarding, env reconcile, CD page reads), so do steps 3-4 right away.
+3. `GET /api/tenants/sandbox/plan`: check `moves` and that `blockers` is empty.
+4. `POST /api/tenants/sandbox/apply`: creates the three namespaces with the usual baseline (Pod Security, LimitRange,
+   NetworkPolicies, pull secret, tenant label) and re-points each app (namespace and AppProject). Argo CD syncs and
+   prunes the old copy; prod is synced explicitly. Expect a short outage per app, and HTTPS on custom domains until
+   cert-manager re-issues the certificate in the new namespace (about a minute).
+5. Check: `kubectl get pods -n dev-sandbox`, the apps' URLs, and that `kubectl get all -n dev -l aio.platform/tenant=sandbox`
+   is empty.
+
+**Rollback:** remove the tenant from `AIO_DEDICATED_TENANTS`, restart AIO, and run the env reconcile (or re-save each
+project's settings): the apps return to the shared namespaces under `apps`. Delete the empty `*-<tenant>` namespaces
+afterwards.

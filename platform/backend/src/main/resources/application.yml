@@ -85,6 +85,9 @@ app:
     branch: ${GITOPS_BRANCH:main}
     apps-path: apps
     chart-path: helm/app
+  # Tenants whose projects run in their own <env>-<tenant> namespaces (docs/TENANT-ISOLATION.md §6), comma-separated
+  tenancy:
+    dedicated: ${AIO_DEDICATED_TENANTS:}
   argocd:
     url: ${ARGOCD_URL:https://argocd-server.argocd.svc}
     token: ${ARGOCD_TOKEN:}

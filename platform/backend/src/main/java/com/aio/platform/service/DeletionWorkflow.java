@@ -50,7 +50,7 @@ public class DeletionWorkflow {
 
     /** What cleanup needs once the project row and its child rows are gone. No secrets. */
     public record Snapshot(Long id, String name, String repoOwner, String repoName, Long webhookId,
-                           List<ProjectServicesService.SecretCopy> serviceCopies, List<String> hosts) {
+                           List<ProjectServicesService.SecretCopy> serviceCopies, List<String> hosts, String tenant) {
         Project toProject() {
             Project p = new Project();
             p.id = id;
@@ -58,9 +58,13 @@ public class DeletionWorkflow {
             p.repoOwner = repoOwner;
             p.repoName = repoName;
             p.webhookId = webhookId;
+            p.tenant = tenant;   // places the cleanup in a dedicated tenant's namespaces; null in older snapshots
             return p;
         }
     }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    WorkloadPullSecrets pullSecrets;
 
     private final OperationRepo operations;
     private final OperationStepRepo steps;
@@ -113,7 +117,7 @@ public class DeletionWorkflow {
     public Operation begin(Project p, String actor) {
         List<ProjectServicesService.SecretCopy> copies = projectServices == null ? List.of() : projectServices.secretCopies(p);
         List<String> hosts = domains.list(p).stream().map(d -> d.host).distinct().toList();
-        Snapshot snapshot = new Snapshot(p.id, p.name, p.repoOwner, p.repoName, p.webhookId, copies, hosts);
+        Snapshot snapshot = new Snapshot(p.id, p.name, p.repoOwner, p.repoName, p.webhookId, copies, hosts, p.tenant);
         return transactions.execute(tx -> {
             Operation op = new Operation();
             op.type = TYPE;
@@ -148,6 +152,7 @@ public class DeletionWorkflow {
         List<String> warnings = new ArrayList<>();
         List<String> failures = new ArrayList<>();
         boolean recordGone = false;
+        boolean allPermanent = true;
         for (OperationStep row : steps.findByOperationIdOrderByPositionAsc(op.id)) {
             Step step = Step.valueOf(row.stepKey);
             if (row.settled()) {
@@ -165,6 +170,7 @@ public class DeletionWorkflow {
                 String error = step + ": " + OperationSupport.describe(e);
                 settle(row, OperationStep.FAILED, OperationSupport.describe(e));
                 failures.add(error);
+                allPermanent &= OperationSupport.permanent(e);
             }
         }
         Operation current = operations.findById(op.id).orElse(op);
@@ -175,7 +181,9 @@ public class DeletionWorkflow {
             if (current.attempts > 1)
                 audit.record(current.actor, "project.delete.cleanup-done", s.name(), "after " + current.attempts + " attempts");
         } else {
-            current = retryLater(current, s.name(), String.join("; ", failures));
+            // stop at once only when every failure is one that retrying cannot fix
+            current = retryLater(current, s.name(), String.join("; ", failures)
+                    + (allPermanent ? " (not retried: retrying cannot fix this)" : ""), allPermanent);
             warnings.addAll(failures.stream().map(f -> f + " (retried automatically)").toList());
         }
         return new Result(warnings, view(current));
@@ -188,7 +196,10 @@ public class DeletionWorkflow {
             case LEGACY_NAMESPACES -> { for (String env : environments.names()) cluster.deleteLegacyNamespace(ghost, env); }
             case GITOPS_FILES -> gitops.deleteProjectFiles(ghost);
             case WEBHOOK -> { if (s.webhookId() != null) github.deleteWebhook(s.repoOwner(), s.repoName(), s.webhookId()); }
-            case REGISTRY_SECRETS -> registryConnections.deleteProject(ghost);
+            case REGISTRY_SECRETS -> {
+                registryConnections.deleteProject(ghost);
+                if (pullSecrets != null) pullSecrets.deleteProject(ghost, environments.names());
+            }
             case SERVICE_SECRETS -> {
                 if (projectServices == null || s.serviceCopies() == null) return null;
                 List<String> foreign = new ArrayList<>();
@@ -209,9 +220,9 @@ public class DeletionWorkflow {
         steps.save(row);
     }
 
-    private Operation retryLater(Operation op, String name, String error) {
+    private Operation retryLater(Operation op, String name, String error, boolean permanent) {
         op.lastError = OperationSupport.truncate(error, 500);
-        if (op.attempts >= maxAttempts) {
+        if (permanent || op.attempts >= maxAttempts) {
             op.moveTo(Operation.MANUAL_INTERVENTION);
             op.nextAttemptAt = null;
             log.warn("cleanup of deleted project {} stopped after {} attempts: {}", name, op.attempts, error);

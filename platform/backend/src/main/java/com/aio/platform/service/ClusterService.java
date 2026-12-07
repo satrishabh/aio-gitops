@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.config.AppProperties;
 import com.aio.platform.domain.CiRun;
 import com.aio.platform.domain.Project;
@@ -277,6 +278,7 @@ public class ClusterService {
 
     // ------------------------------------------------------------------ PipelineRun pruning
 
+    @ClusterSingleton("namespace-cleanup")
     @Scheduled(fixedDelayString = "${app.watch.cleanup-ms:600000}", initialDelayString = "${app.watch.cleanup-initial-ms:120000}")
     public void prune() {
         if (!ciWorkersEnabled) return;

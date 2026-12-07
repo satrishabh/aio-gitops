@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.Project;
 import com.aio.platform.domain.Promotion;
 import com.aio.platform.repo.ProjectRepo;
@@ -56,6 +57,7 @@ public class PromotionWatcher {
         this.audit = audit;
     }
 
+    @ClusterSingleton("promotion-watcher")
     @Scheduled(fixedDelayString = "${app.watch.promotion-ms:15000}", initialDelayString = "${app.watch.promotion-initial-ms:20000}")
     public void poll() {
         if (!workersEnabled) return;

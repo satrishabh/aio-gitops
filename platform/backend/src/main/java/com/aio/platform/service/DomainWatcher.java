@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.Domain;
 import com.aio.platform.domain.Project;
 import com.aio.platform.repo.DomainRepo;
@@ -51,6 +52,7 @@ public class DomainWatcher {
         this.argo = argo;
     }
 
+    @ClusterSingleton("domain-watcher")
     @Scheduled(fixedDelayString = "${app.watch.domains-ms:60000}", initialDelayString = "${app.watch.domains-initial-ms:45000}")
     public void poll() {
         if (!workersEnabled) return;

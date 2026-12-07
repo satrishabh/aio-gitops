@@ -1,5 +1,6 @@
 package com.aio.platform.service;
 
+import com.aio.platform.scheduling.ClusterSingleton;
 import com.aio.platform.domain.Deployment;
 import com.aio.platform.domain.EnvStatus;
 import com.aio.platform.domain.Project;
@@ -42,6 +43,7 @@ public class DeploymentPoller {
         this.audit = audit;
     }
 
+    @ClusterSingleton("deployment-poller")
     @Scheduled(fixedDelayString = "${app.watch.argocd-ms:15000}")
     public void poll() {
         if (!workersEnabled) return;

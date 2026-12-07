@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.web.SecurityFilterChain;
@@ -32,15 +33,7 @@ public class SecurityConfig {
         var oidcLogout = new OidcClientInitiatedLogoutSuccessHandler(clients);
         oidcLogout.setPostLogoutRedirectUri("{baseUrl}/login");
         http
-            .authorizeHttpRequests(a -> a
-                .requestMatchers("/api/webhooks/**", "/actuator/health/**", "/actuator/health").permitAll()
-                .requestMatchers("/api/me").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
-                .requestMatchers("/api/users", "/api/users/**", "/api/tenants", "/api/tenants/**", "/api/clusters", "/api/clusters/**", "/api/connectors", "/api/connectors/**",
-                        "/api/deletions", "/api/deletions/**", "/api/operations").hasRole("AIO_ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/projects", "/api/metrics", "/api/environments").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
-                .requestMatchers("/api/environments/**").hasRole("AIO_ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/environments").hasRole("AIO_ADMIN")
-                .requestMatchers("/api/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS")
+            .authorizeHttpRequests(a -> apiRules(a)
                 .anyRequest().permitAll()) // static SPA assets + client-side routes
             .oauth2Login(o -> o
                 .loginPage("/login")
@@ -91,6 +84,20 @@ public class SecurityConfig {
             }
             chain.doFilter(req, res);
         }
+    }
+
+    /** Who may call which API. Shared by the portal session chain and the API token chain ({@link ApiTokenSecurityConfig}). */
+    static AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry apiRules(
+            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry a) {
+        return a
+                .requestMatchers("/api/webhooks/**", "/actuator/health/**", "/actuator/health").permitAll()
+                .requestMatchers("/api/me").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
+                .requestMatchers("/api/users", "/api/users/**", "/api/tenants", "/api/tenants/**", "/api/clusters", "/api/clusters/**", "/api/connectors", "/api/connectors/**",
+                        "/api/deletions", "/api/deletions/**", "/api/operations").hasRole("AIO_ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/projects", "/api/metrics", "/api/environments").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
+                .requestMatchers("/api/environments/**").hasRole("AIO_ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/environments").hasRole("AIO_ADMIN")
+                .requestMatchers("/api/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS");
     }
 
     /** Forces the deferred CSRF token to load so the XSRF-TOKEN cookie is always sent to the SPA. */

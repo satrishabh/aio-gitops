@@ -15,6 +15,7 @@ import { useEnvironments } from '../environments.js'
 import { PromoteDialog, PromotionStatus } from '../components/Promotion.jsx'
 import ServicesTab from '../components/ServicesTab.jsx'
 import ExportDialog from '../components/ExportDialog.jsx'
+import CatalogTab from '../components/CatalogTab.jsx'
 
 /** Something real has been deployed to this env (not the 0.0.0 placeholder). */
 const isDeployed = s => !!s.desiredTag && s.desiredTag !== '0.0.0'
@@ -37,7 +38,7 @@ export default function ProjectDetail() {
   const [deployBuild, setDeployBuild] = useState(true)
   const [promoting, setPromoting] = useState(null)   // env whose Promote dialog is open
   const [params, setParams] = useSearchParams()
-  const [tab, setTab] = useState(() => (params.get('tab') === 'services' ? 'services' : 'runs'))
+  const [tab, setTab] = useState(() => (['services', 'catalog'].includes(params.get('tab')) ? params.get('tab') : 'runs'))
   // ?export=1 (from the command palette) opens the Export dialog once the project has loaded
   const [exporting, setExporting] = useState(() => params.get('export') === '1')
   useEffect(() => {
@@ -209,6 +210,7 @@ export default function ProjectDetail() {
         { id: 'domains', label: 'Domains', icon: 'globe' },
         { id: 'certificates', label: 'Certificates', icon: 'shield' },
         { id: 'services', label: 'Services', icon: 'box' },
+        { id: 'catalog', label: 'Catalog', icon: 'compass' },
         { id: 'settings', label: 'Settings', icon: 'settings' },
       ]} />
 
@@ -296,6 +298,7 @@ export default function ProjectDetail() {
       {tab === 'domains' && <DomainsTab id={id} />}
       {tab === 'certificates' && <CertificateManager projectId={id} onDomains={() => setTab('domains')} />}
       {tab === 'services' && <ServicesTab id={id} project={p} />}
+      {tab === 'catalog' && <CatalogTab id={id} />}
       {exporting && <ExportDialog project={p} onClose={() => setExporting(false)} />}
 
       {tab === 'settings' && <>

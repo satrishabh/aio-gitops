@@ -13,7 +13,8 @@ who owns each one, and how they depend on each other. Every new system goes into
 | **Declared** (badge `catalog/<file>`) | Everything AIO cannot see: VMs, databases, backups, DNS, third-party services, owners, systems, and extra detail for derived entities | A YAML file in [`catalog/`](../catalog) in this repo, changed through a pull request. |
 
 When a derived and a declared entity have the same ref (for example `component:sarvaikam`), the declared fields win and
-lists and relations are merged. The catalog is rebuilt every 5 minutes; admins can reload it at once (**Reload**).
+lists and relations are merged. The catalog is rebuilt every 5 minutes, and at once when a project is onboarded, renamed
+or deleted; admins can also reload it (**Reload**).
 
 ## Vocabulary
 
@@ -76,6 +77,25 @@ owner: sarvaikam
    fails on unknown kinds, fields or relations, duplicate refs, relations to entities that do not exist, missing owners,
    and anything that looks like a credential.
 
+## On the project page
+
+Every project has a **Catalog** tab: its owner, system, tenant and lifecycle, what it depends on, and what would be
+affected if it failed. AIO does not write `catalog/` itself, because owners are groups and only people know which team
+owns an app. When a project has no declared entry yet, the tab shows a ready-to-paste entry for
+`catalog/applications.yaml` (owner and system filled in from the tenant when a group of that name exists).
+
+## Drift
+
+**Operations → Catalog drift** (admins, `GET /api/catalog/drift`) lists where `catalog/` and AIO disagree:
+
+| Drift | Meaning | Fix |
+|---|---|---|
+| Not described | A project onboarded in AIO with no declared entry, so no owner or system | Add the suggested entry |
+| No longer in AIO | A declared component with no AIO project of that name and no `runsOn` | Add `runsOn` if it runs outside AIO, or delete the entry |
+| Deprecated, still deployed | `lifecycle: deprecated` but AIO still deploys it | Finish retiring it, or change the lifecycle |
+| Conflicting route | A hostname whose declared `routesTo` and AIO's domain record point to different components | Correct the file or the domain |
+| Catalog error | Any error in the files (duplicate refs, relations to missing entities) | Fix the file |
+
 ## Rules
 
 - **The catalog is not a secret store.** Attribute names such as `password`, `token`, `secret`, `apiKey` or `parUrl` are
@@ -97,4 +117,6 @@ entities directly connected to them as summaries (kind, name, title, type), with
 | `GET /api/catalog/schema` | the kinds and relation types |
 | `GET /api/catalog/entity?ref=` | one entity with its incoming and outgoing relations |
 | `GET /api/catalog/impact?ref=` | what would be affected, with the path for each |
+| `GET /api/catalog/project/{id}` | the project's entry: owner, system, depends on, affected, suggested entry |
+| `GET /api/catalog/drift` | admin only: where `catalog/` and AIO disagree |
 | `POST /api/catalog/refresh` | admin only: rebuild now |

@@ -1,7 +1,9 @@
 package com.aio.platform.web;
 
 import com.aio.platform.catalog.CatalogGraph;
+import com.aio.platform.catalog.CatalogDrift;
 import com.aio.platform.catalog.CatalogModel;
+import com.aio.platform.repo.ProjectRepo;
 import com.aio.platform.catalog.CatalogService;
 import com.aio.platform.security.UserScope;
 import java.util.Arrays;
@@ -20,9 +22,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/catalog")
 public class CatalogController {
     private final CatalogService catalog;
+    private final ProjectRepo projects;
 
-    public CatalogController(CatalogService catalog) {
+    public CatalogController(CatalogService catalog, ProjectRepo projects) {
         this.catalog = catalog;
+        this.projects = projects;
     }
 
     @GetMapping
@@ -66,6 +70,64 @@ public class CatalogController {
         if (!g.entities().containsKey(ref)) throw new NoSuchElementException();
         List<CatalogGraph.Affected> affected = full.impact(ref).stream().filter(a -> g.entities().containsKey(a.ref())).toList();
         return Map.of("ref", ref, "affected", affected);
+    }
+
+    /**
+     * The catalog as seen from one project's page: owner, system, what it depends on, and what would be affected if it
+     * failed. Same access rule as the project itself.
+     */
+    @GetMapping("/project/{id}")
+    public Map<String, Object> project(@PathVariable Long id) {
+        var p = UserScope.project(projects, id);
+        String ref = "component:" + CatalogService.slug(p.name);
+        CatalogGraph full = catalog.graph();
+        CatalogGraph g = visible();
+        var e = g.entities().get(ref);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ref", ref);
+        out.put("builtAt", g.builtAt());
+        if (e == null) {   // not in the graph yet (a rebuild follows the next project change)
+            out.put("found", false);
+            return out;
+        }
+        out.put("found", true);
+        out.put("declared", e.sources.stream().anyMatch(s -> s.startsWith("catalog/")));
+        out.put("owner", e.owner);
+        out.put("system", e.system);
+        out.put("tenant", e.tenant);
+        out.put("lifecycle", e.lifecycle);
+        out.put("title", e.title);
+        List<String> needs = List.of("dependsOn", "runsOn", "deployedTo");
+        out.put("dependsOn", g.outgoing(ref).stream().filter(r -> needs.contains(r.type()))
+                .map(r -> summary(g, r.target(), r.type())).toList());
+        out.put("affected", full.impact(ref).stream().filter(a -> g.entities().containsKey(a.ref()))
+                .map(a -> {
+                    Map<String, Object> m = summary(g, a.ref(), null);
+                    m.put("path", a.path());
+                    return m;
+                }).toList());
+        out.put("problems", g.problems().stream().filter(x -> x.where().equals(ref)).toList());
+        CatalogDrift.check(g).stream().filter(d -> d.ref().equals(ref) && d.suggestion() != null).findFirst()
+                .ifPresent(d -> out.put("suggestion", d.suggestion()));
+        return out;
+    }
+
+    /** Admin: where catalog/ and what AIO runs disagree (docs/SYSTEM-CATALOG.md, "Drift"). */
+    @GetMapping("/drift")
+    public Map<String, Object> drift() {
+        if (!UserScope.admin()) throw new SecurityException("only admins can see catalog drift");
+        CatalogGraph g = catalog.graph();
+        return Map.of("items", CatalogDrift.check(g), "builtAt", g.builtAt());
+    }
+
+    private static Map<String, Object> summary(CatalogGraph g, String ref, String relation) {
+        var e = g.entities().get(ref);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ref", ref);
+        m.put("kind", e == null ? null : e.kind);
+        m.put("title", e == null ? null : e.title);
+        if (relation != null) m.put("relation", relation);
+        return m;
     }
 
     @PostMapping("/refresh")

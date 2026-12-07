@@ -28,6 +28,8 @@ and do not block the next item.
    user's tenant, then move tenants to their own namespaces (TENANT-ISOLATION.md, phase 3).
 5. **External registry pulls.** Provision image-pull credentials on the destination clusters, so images
    built in external registries can be deployed and promoted (remaining item 3).
+6. **Blog media backup.** Built in #62: `ops/oracle/sarvaika-blog-media-backup.yaml`, turned on by the owner with
+   `ops/oracle/setup-blog-media-backup.sh` after the blog volume is applied.
 
 ## Waiting on the owner
 

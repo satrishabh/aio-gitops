@@ -1,0 +1,84 @@
+# Off-VM copy of the blog's uploaded media (PVC dev/sarvaika-blog-data, see sarvaika-blog.yaml), nightly at 03:00 IST.
+# Same scheme as postgres-backup-offsite.yaml: tar.gz of /data/media, encrypted with the owner's backup key
+# (openssl enc -aes-256-cbc -pbkdf2 -iter 300000, plus an HMAC-SHA256 of the ciphertext), checked to decrypt, then PUT
+# to the private, versioned bucket aio-backups under oracle-core/ through the same write-only pre-authenticated request.
+# It needs Secret dev/aio-backup-offsite, a copy of aio-validation/aio-backup-offsite made by setup-blog-media-backup.sh
+# (owner-run). Restore: decrypt as in postgres-backup-offsite.yaml, then
+#   kubectl -n dev scale deploy/sarvaika-blog --replicas=0
+#   run a pod that mounts sarvaika-blog-data and: tar -xzf sarvaika-blog-media-*.tar.gz -C /data/media
+#   kubectl -n dev scale deploy/sarvaika-blog --replicas=1
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: sarvaika-blog-media-backup, namespace: dev}
+data:
+  encrypt.sh: |
+    #!/bin/sh
+    set -eu
+    f="sarvaika-blog-media-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+    tar -czf "/tmp/$f" -C /data/media .
+    echo "archived $(find /data/media -type f | wc -l) files ($(wc -c < "/tmp/$f") bytes)"
+    openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -in "/tmp/$f" -out "/work/$f.enc" -pass file:/etc/offsite/backup.key
+    openssl dgst -sha256 -hmac "$(cat /etc/offsite/backup.key)" -r "/work/$f.enc" | cut -d' ' -f1 > "/work/$f.enc.hmac"
+    # prove the copy decrypts before it leaves the VM
+    openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -in "/work/$f.enc" -pass file:/etc/offsite/backup.key \
+      | cmp -s - "/tmp/$f" || { echo "decrypt check failed for $f"; exit 1; }
+    echo "encrypted $f"
+  upload.sh: |
+    #!/bin/sh
+    set -eu
+    base="$(sed 's#/o/.*$#/o/#' /etc/offsite/par-url)"   # PAR URL up to /o/; object names carry the prefix
+    for f in /work/*; do
+      name="oracle-core/$(date -u +%Y/%m)/$(basename "$f")"
+      code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors -X PUT --upload-file "$f" "$base$name")
+      [ "$code" = 200 ] || { echo "upload $name failed: HTTP $code"; exit 1; }
+      echo "uploaded $name"
+    done
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: sarvaika-blog-media-backup, namespace: dev}
+spec:
+  schedule: "30 21 * * *"          # 03:00 IST, after the PostgreSQL off-site copy
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata: {labels: {app: sarvaika-blog-media-backup}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          # the blog's user, so every uploaded file is readable; the volume is RWO on the single node
+          securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, runAsNonRoot: true,
+                            seccompProfile: {type: RuntimeDefault}}
+          initContainers:
+            - name: encrypt
+              image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+              command: [sh, /scripts/encrypt.sh]
+              resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: media, mountPath: /data/media, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+                - {name: work, mountPath: /work}
+                - {name: offsite, mountPath: /etc/offsite, readOnly: true}
+          containers:
+            - name: upload
+              image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+              command: [sh, /scripts/upload.sh]
+              resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 128Mi}}
+              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: work, mountPath: /work, readOnly: true}
+                - {name: offsite, mountPath: /etc/offsite, readOnly: true}
+          volumes:
+            - {name: scripts, configMap: {name: sarvaika-blog-media-backup}}
+            - {name: media, persistentVolumeClaim: {claimName: sarvaika-blog-data, readOnly: true}}
+            - {name: tmp, emptyDir: {sizeLimit: 3Gi}}
+            - {name: work, emptyDir: {sizeLimit: 3Gi}}
+            - {name: offsite, secret: {secretName: aio-backup-offsite, defaultMode: 0440}}

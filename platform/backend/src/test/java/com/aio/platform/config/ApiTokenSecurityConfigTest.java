@@ -44,6 +44,8 @@ class ApiTokenSecurityConfigTest {
         @PostMapping("/api/projects/1/deploy") String deploy() { return "started"; }
         @PostMapping("/api/ai/messages") String ai() { return "claude"; }
         @PutMapping("/api/workspace/{name}") String save(@PathVariable String name) { return "saved " + name; }
+        @PutMapping("/api/mail/preferences") String consent() { return "consent saved"; }
+        @PostMapping("/api/mail/other") String other() { return "nope"; }
     }
 
     @Configuration @EnableWebMvc @EnableWebSecurity @Import({ApiTokenSecurityConfig.class, Api.class})
@@ -101,6 +103,12 @@ class ApiTokenSecurityConfigTest {
         mvc.perform(options("/api/workspace/chats").header("Origin", "https://satrishabh.github.io")
                         .header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", "authorization,content-type,if-match"))
                 .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "https://satrishabh.github.io"));
+    }
+
+    @Test void ownMailConsentIsWritableInReadOnlyModeButNothingElseUnderMail() throws Exception {
+        mvc.perform(put("/api/mail/preferences").header("Authorization", "Bearer carol").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/mail/other").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
     }
 
     @Test void suspendedUsersAreCutOff() throws Exception {

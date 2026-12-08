@@ -1,0 +1,81 @@
+# ai.sarvaikam.com (Sarvaikam assistant): a static site, applied by hand like the blog, not an AIO project.
+# The image is built by satrishabh/sarvaikam-assistant's workflow (nginx-unprivileged, amd64 + arm64); __IMAGE__ is
+# filled from images.lock (sarvaikam-ai). Everything runs in the visitor's browser: the pod only serves files,
+# needs no Secret, database or volume, and writes nothing but /tmp. Route and certificate: routes.yaml.
+# Tenant sarvaikam (docs/TENANT-ISOLATION.md): pod label plus the same-tenant policy, as for the blog.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sarvaikam-ai
+  namespace: dev
+  labels: {app.kubernetes.io/name: sarvaikam-ai, aio.platform/tenant: sarvaikam}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {app.kubernetes.io/name: sarvaikam-ai}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: sarvaikam-ai, aio.platform/tenant: sarvaikam}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets: [{name: ghcr-pull}]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports: [{name: http, containerPort: 8080, protocol: TCP}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {cpu: 250m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sarvaikam-ai
+  namespace: dev
+  labels: {app.kubernetes.io/name: sarvaikam-ai}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: sarvaikam-ai}
+  ports: [{name: http, port: 80, targetPort: http, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sarvaikam-ai-same-tenant
+  namespace: dev
+  labels: {app.kubernetes.io/name: sarvaikam-ai, aio.platform/tenant: sarvaikam}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: sarvaikam-ai}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {aio.platform/tenant: sarvaikam}

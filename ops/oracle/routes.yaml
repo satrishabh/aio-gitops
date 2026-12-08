@@ -46,6 +46,7 @@ spec:
   tls:
     - {hosts: [profile.sarvaikam.com], secretName: tls-profile-sarvaikam-com}
     - {hosts: [blog.sarvaikam.com], secretName: tls-blog-sarvaikam-com}
+    - {hosts: [ai.sarvaikam.com], secretName: tls-ai-sarvaikam-com}
   rules:
     - host: profile.sarvaikam.com
       http:
@@ -53,6 +54,9 @@ spec:
     - host: blog.sarvaikam.com
       http:
         paths: [{path: /, pathType: Prefix, backend: {service: {name: sarvaika-blog, port: {number: 80}}}}]
+    - host: ai.sarvaikam.com                     # Sarvaikam assistant (sarvaikam-ai.yaml)
+      http:
+        paths: [{path: /, pathType: Prefix, backend: {service: {name: sarvaikam-ai, port: {number: 80}}}}]
 ---
 # Argo CD UI (GitHub SSO callbacks). argocd-server serves its own self-signed TLS; Traefik re-encrypts to it.
 # Also annotate the Service (bootstrap-platform.sh does it):

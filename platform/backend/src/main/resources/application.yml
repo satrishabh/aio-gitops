@@ -162,3 +162,9 @@ app:
     allowed-origins: ${AIO_API_TOKEN_ORIGINS:}
     # true = GET/HEAD only. Set false to let approved apps start builds, deploys, etc. (same role rules as the portal)
     read-only: ${AIO_API_TOKENS_READ_ONLY:true}
+  # Platform-provided Claude for approved apps (POST /api/ai/messages), using app.assistant.api-key.
+  # Off by default. Model chosen per request (Haiku / Sonnet / Opus). See docs/architecture/AI-GATEWAY.md.
+  ai-gateway:
+    enabled: ${AIO_AI_GATEWAY_ENABLED:false}
+    # Input + output tokens per user per UTC day
+    daily-tokens: ${AIO_AI_DAILY_TOKENS:200000}

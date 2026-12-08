@@ -92,6 +92,7 @@ public class SecurityConfig {
         return a
                 .requestMatchers("/api/webhooks/**", "/actuator/health/**", "/actuator/health").permitAll()
                 .requestMatchers("/api/me").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
+                .requestMatchers("/api/ai/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY") // platform Claude, capped per user
                 .requestMatchers("/api/users", "/api/users/**", "/api/tenants", "/api/tenants/**", "/api/clusters", "/api/clusters/**", "/api/connectors", "/api/connectors/**",
                         "/api/deletions", "/api/deletions/**", "/api/operations").hasRole("AIO_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/projects", "/api/metrics", "/api/environments").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")

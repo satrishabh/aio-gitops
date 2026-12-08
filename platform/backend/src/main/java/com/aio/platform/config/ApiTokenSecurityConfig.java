@@ -44,7 +44,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *       in its audience, and be issued to a client in {@code AIO_API_TOKEN_CLIENTS} ({@code azp}).</li>
  *   <li>Same allowlist, tiers, ownership scoping and suspension check as a portal session
  *       ({@link SecurityConfig#apiRules}, {@link AioAccessPolicy}).</li>
- *   <li>Read-only unless {@code AIO_API_TOKENS_READ_ONLY=false}: only GET and HEAD are allowed.</li>
+ *   <li>Read-only unless {@code AIO_API_TOKENS_READ_ONLY=false}: only GET and HEAD are allowed, plus the
+ *       capped AI gateway ({@code /api/ai/**}), which changes nothing on the platform.</li>
  *   <li>Stateless: no session and no cookies, so CSRF does not apply. Cross-origin calls only from
  *       {@code AIO_API_TOKEN_ORIGINS}, without credentials.</li>
  * </ul>
@@ -72,7 +73,9 @@ public class ApiTokenSecurityConfig {
             .authorizeHttpRequests(a -> {
                 a.requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll(); // CORS preflight carries no token
                 if (readOnly) {
-                    a.requestMatchers(req -> !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod())).denyAll();
+                    // Read-only, except the AI gateway: asking Claude changes nothing on the platform (and is capped per user).
+                    a.requestMatchers(req -> !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod())
+                            && !path(req).startsWith("/api/ai/")).denyAll();
                 }
                 SecurityConfig.apiRules(a).anyRequest().denyAll();
             })
@@ -127,7 +130,10 @@ public class ApiTokenSecurityConfig {
         c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         c.setAllowCredentials(false);
         c.setMaxAge(600L);
+        CorsConfiguration ai = new CorsConfiguration(c);
+        ai.setAllowedMethods(List.of("GET", "POST"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/ai/**", ai); // first match wins
         source.registerCorsConfiguration("/api/**", c);
         return source;
     }

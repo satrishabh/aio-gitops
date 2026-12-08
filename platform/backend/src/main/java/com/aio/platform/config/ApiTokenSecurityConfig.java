@@ -45,7 +45,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *   <li>Same allowlist, tiers, ownership scoping and suspension check as a portal session
  *       ({@link SecurityConfig#apiRules}, {@link AioAccessPolicy}).</li>
  *   <li>Read-only unless {@code AIO_API_TOKENS_READ_ONLY=false}: only GET and HEAD are allowed, plus the
- *       capped AI gateway ({@code /api/ai/**}), which changes nothing on the platform.</li>
+ *       capped AI gateway ({@code /api/ai/**}), which changes nothing on the platform, and the user's own
+ *       workspace documents ({@code /api/workspace/**}).</li>
  *   <li>Stateless: no session and no cookies, so CSRF does not apply. Cross-origin calls only from
  *       {@code AIO_API_TOKEN_ORIGINS}, without credentials.</li>
  * </ul>
@@ -73,9 +74,10 @@ public class ApiTokenSecurityConfig {
             .authorizeHttpRequests(a -> {
                 a.requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll(); // CORS preflight carries no token
                 if (readOnly) {
-                    // Read-only, except the AI gateway: asking Claude changes nothing on the platform (and is capped per user).
+                    // Read-only, except the AI gateway (asking Claude changes nothing on the platform, and is capped per
+                    // user) and the user's own workspace documents (they touch nothing but that user's data).
                     a.requestMatchers(req -> !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod())
-                            && !path(req).startsWith("/api/ai/")).denyAll();
+                            && !path(req).startsWith("/api/ai/") && !path(req).startsWith("/api/workspace/")).denyAll();
                 }
                 SecurityConfig.apiRules(a).anyRequest().denyAll();
             })
@@ -132,8 +134,14 @@ public class ApiTokenSecurityConfig {
         c.setMaxAge(600L);
         CorsConfiguration ai = new CorsConfiguration(c);
         ai.setAllowedMethods(List.of("GET", "POST"));
+        CorsConfiguration ws = new CorsConfiguration(c);
+        ws.setAllowedMethods(List.of("GET", "PUT", "DELETE"));
+        ws.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match", "If-None-Match"));
+        ws.setExposedHeaders(List.of("ETag"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/ai/**", ai); // first match wins
+        source.registerCorsConfiguration("/api/workspace", ws);
+        source.registerCorsConfiguration("/api/workspace/**", ws);
         source.registerCorsConfiguration("/api/**", c);
         return source;
     }

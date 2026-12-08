@@ -44,6 +44,9 @@ AIO_WORKSPACE_S3_ACCESS_KEY=<customer secret key id>
 AIO_WORKSPACE_S3_SECRET_KEY=<customer secret key>
 ```
 
+With the Helm chart, the two `*_S3_ACCESS_KEY` / `*_S3_SECRET_KEY` values go in the `existingSecret`
+(`aio-platform-runtime`); the chart refuses them under `config`. The rest go under `config`.
+
 The namespace is the one used by the off-site backup (`oci os ns get`). For a browser app calling it, API tokens must
 be on too (see API-TOKENS.md), with the app's origin in `AIO_API_TOKEN_ORIGINS`.
 

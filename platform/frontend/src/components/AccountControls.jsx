@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, fmtTime, logout } from '../api.js'
 import { useTheme } from '../theme.js'
+import { sarvaikamLink } from '../sarvaikam.js'
 import Icon from './Icon.jsx'
 import { ago } from './ui.jsx'
 
@@ -73,6 +74,9 @@ export default function AccountControls({ me }) {
             </select>
           </label>
           {!community && <GitHubConnection />}
+          <a className="account-sarvaikam" href={sarvaikamLink()} target="_blank" rel="noopener">
+            <span><strong>Open Sarvaikam</strong><small>AI assistant and app builder, same sign-in</small></span><Icon name="external" size={16} />
+          </a>
           <button type="button" className="btn account-logout" onClick={logout}><Icon name="logout" />Log out</button>
         </> : <AuditActivity />}
       </section>}

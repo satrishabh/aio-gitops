@@ -77,7 +77,8 @@ public class ApiTokenSecurityConfig {
                     // Read-only, except the AI gateway (asking Claude changes nothing on the platform, and is capped per
                     // user) and the user's own workspace documents (they touch nothing but that user's data).
                     a.requestMatchers(req -> !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod())
-                            && !path(req).startsWith("/api/ai/") && !path(req).startsWith("/api/workspace/")).denyAll();
+                            && !path(req).startsWith("/api/ai/") && !path(req).startsWith("/api/workspace/")
+                            && !path(req).equals("/api/mail/preferences")).denyAll();
                 }
                 SecurityConfig.apiRules(a).anyRequest().denyAll();
             })
@@ -142,6 +143,9 @@ public class ApiTokenSecurityConfig {
         source.registerCorsConfiguration("/api/ai/**", ai); // first match wins
         source.registerCorsConfiguration("/api/workspace", ws);
         source.registerCorsConfiguration("/api/workspace/**", ws);
+        CorsConfiguration mail = new CorsConfiguration(c);
+        mail.setAllowedMethods(List.of("GET", "PUT", "DELETE"));
+        source.registerCorsConfiguration("/api/mail/preferences", mail);
         source.registerCorsConfiguration("/api/**", c);
         return source;
     }

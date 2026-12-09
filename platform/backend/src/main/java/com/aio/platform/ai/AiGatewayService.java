@@ -52,6 +52,8 @@ public class AiGatewayService {
 
     public record Request(String task, String system, List<Map<String, Object>> messages, Integer maxTokens) {}
     public record Allowance(long used, long limit, long remaining, Instant resetsAt) {}
+    /** Published after each answered request, so others (product mail) can react to the allowance. */
+    public record AllowanceUsed(String subject, Allowance before, Allowance after) {}
     public record Reply(String text, String model, String tier, String why, String stopReason, long inputTokens, long outputTokens, Allowance allowance) {}
 
     private final boolean enabled;
@@ -61,6 +63,10 @@ public class AiGatewayService {
     private final Clock clock;
     private final Map<String, Deque<Long>> recent = new ConcurrentHashMap<>();
     private volatile Function<MessageCreateParams, Message> caller;
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @Autowired(required = false)
+    void setEvents(org.springframework.context.ApplicationEventPublisher events) { this.events = events; }
 
     @Autowired
     public AiGatewayService(@Value("${app.ai-gateway.enabled:false}") boolean enabled,
@@ -137,7 +143,9 @@ public class AiGatewayService {
         if (StopReason.REFUSAL.equals(stop) && text.isEmpty()) text.append("Claude declined to answer this request.");
         long in = res.usage().inputTokens(), out = res.usage().outputTokens();
         record(subject, in, out);
-        return new Reply(text.toString(), res.model().asString(), tier.name().toLowerCase(), choice.why(), stop.toString(), in, out, allowance(subject));
+        Allowance after = allowance(subject);
+        if (events != null) events.publishEvent(new AllowanceUsed(subject, before, after));
+        return new Reply(text.toString(), res.model().asString(), tier.name().toLowerCase(), choice.why(), stop.toString(), in, out, after);
     }
 
     @Transactional

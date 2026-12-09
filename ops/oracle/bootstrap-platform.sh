@@ -78,6 +78,10 @@ step "Hand-managed apps (not AIO projects)"
 blog_digest="$(awk -F'\t' '$1=="sarvaika-blog"{print $3}' "$here/images.lock" 2>/dev/null)"
 [[ "$blog_digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "no sarvaika-blog digest in images.lock; run rebuild-multiarch.sh sarvaika-blog"
 sed "s#__IMAGE__#ghcr.io/satrishabh/sarvaika-blog@$blog_digest#" "$here/sarvaika-blog.yaml" | kubectl apply -f -
+ai_digest="$(awk -F'\t' '$1=="sarvaikam-ai"{print $3}' "$here/images.lock" 2>/dev/null)"
+if [[ "$ai_digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then        # optional: ai.sarvaikam.com (Sarvaikam assistant)
+  sed "s#__IMAGE__#ghcr.io/satrishabh/sarvaikam-assistant@$ai_digest#" "$here/sarvaikam-ai.yaml" | kubectl apply -f -
+fi
 
 step "Public routes"
 kubectl apply -f "$here/routes.yaml"

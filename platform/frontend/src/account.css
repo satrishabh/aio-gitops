@@ -17,6 +17,11 @@
 .profile-appearance { display: block; margin: 18px 0; font-size: .88rem; font-weight: 600; }
 .profile-appearance select { font-weight: 400; }
 .account-logout { width: 100%; justify-content: center; }
+.account-sarvaikam { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px; color: var(--text); text-decoration: none; }
+.account-sarvaikam:hover, .account-sarvaikam:focus-visible { background: var(--fill-2); }
+.account-sarvaikam span { display: flex; flex-direction: column; gap: 2px; }
+.account-sarvaikam small { color: var(--muted); font-size: 12px; }
 .activity-note { margin: 8px 0 16px; color: var(--muted); font-size: .85rem; }
 .activity-error { padding: 10px; background: var(--red-bg); border-radius: 10px; font-size: .85rem; overflow-wrap: anywhere; }
 .activity-error p { margin: 0 0 8px; }

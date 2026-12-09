@@ -162,3 +162,23 @@ app:
     allowed-origins: ${AIO_API_TOKEN_ORIGINS:}
     # true = GET/HEAD only. Set false to let approved apps start builds, deploys, etc. (same role rules as the portal)
     read-only: ${AIO_API_TOKENS_READ_ONLY:true}
+  # Platform-provided Claude for approved apps (POST /api/ai/messages), using app.assistant.api-key.
+  # Off by default. Model chosen per request (Haiku / Sonnet / Opus). See docs/architecture/AI-GATEWAY.md.
+  ai-gateway:
+    enabled: ${AIO_AI_GATEWAY_ENABLED:false}
+    # Input + output tokens per user per UTC day
+    daily-tokens: ${AIO_AI_DAILY_TOKENS:200000}
+  # Sarvaikam workspaces (chats, apps, knowledge graph) per user in an S3-compatible bucket. Off by default.
+  # OCI Object Storage: endpoint https://<namespace>.compat.objectstorage.<region>.oraclecloud.com and a Customer
+  # Secret Key. See docs/architecture/WORKSPACES.md.
+  workspace:
+    enabled: ${AIO_WORKSPACE_ENABLED:false}
+    bucket: ${AIO_WORKSPACE_BUCKET:}
+    prefix: ${AIO_WORKSPACE_PREFIX:sarvaikam}
+    max-doc-bytes: ${AIO_WORKSPACE_MAX_DOC_BYTES:5242880}
+    max-user-bytes: ${AIO_WORKSPACE_MAX_USER_BYTES:52428800}
+    s3:
+      endpoint: ${AIO_WORKSPACE_S3_ENDPOINT:}
+      region: ${AIO_WORKSPACE_S3_REGION:}
+      access-key: ${AIO_WORKSPACE_S3_ACCESS_KEY:}
+      secret-key: ${AIO_WORKSPACE_S3_SECRET_KEY:}

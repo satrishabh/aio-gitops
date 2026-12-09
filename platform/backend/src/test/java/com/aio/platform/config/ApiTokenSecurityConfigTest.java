@@ -42,6 +42,8 @@ class ApiTokenSecurityConfigTest {
         @GetMapping("/api/projects") List<String> projects() { return List.of("shop"); }
         @GetMapping("/api/clusters") List<String> clusters() { return List.of("prod"); }
         @PostMapping("/api/projects/1/deploy") String deploy() { return "started"; }
+        @PostMapping("/api/ai/messages") String ai() { return "claude"; }
+        @PutMapping("/api/workspace/{name}") String save(@PathVariable String name) { return "saved " + name; }
     }
 
     @Configuration @EnableWebMvc @EnableWebSecurity @Import({ApiTokenSecurityConfig.class, Api.class})
@@ -82,6 +84,23 @@ class ApiTokenSecurityConfigTest {
 
     @Test void readOnlyByDefault() throws Exception {
         mvc.perform(post("/api/projects/1/deploy").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
+    }
+
+    @Test void aiGatewayIsAllowedInReadOnlyModeForEveryTierButNothingElseIs() throws Exception {
+        mvc.perform(post("/api/ai/messages").header("Authorization", "Bearer carol").contentType("application/json").content("{}"))
+                .andExpect(status().isOk()).andExpect(content().string("claude"));            // community tester
+        mvc.perform(post("/api/projects/1/deploy").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
+        mvc.perform(options("/api/ai/messages").header("Origin", "https://satrishabh.github.io")
+                        .header("Access-Control-Request-Method", "POST").header("Access-Control-Request-Headers", "authorization,content-type"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "https://satrishabh.github.io"));
+    }
+
+    @Test void ownWorkspaceIsWritableInReadOnlyModeWithVersionHeadersAllowed() throws Exception {
+        mvc.perform(put("/api/workspace/chats").header("Authorization", "Bearer carol").contentType("application/json").content("{}"))
+                .andExpect(status().isOk()).andExpect(content().string("saved chats"));
+        mvc.perform(options("/api/workspace/chats").header("Origin", "https://satrishabh.github.io")
+                        .header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", "authorization,content-type,if-match"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "https://satrishabh.github.io"));
     }
 
     @Test void suspendedUsersAreCutOff() throws Exception {

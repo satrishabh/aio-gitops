@@ -19,6 +19,13 @@ public final class ApiTokenAuthenticationTestSupport {
         return new AioAccessPolicy(props);
     }
 
+    /** A new sign-up: no AIO roles, email verified or not. */
+    public static Jwt newcomer(String azp, String sub, boolean emailVerified) {
+        return Jwt.withTokenValue("t").header("alg", "RS256").issuer(ISSUER).subject(sub).audience(List.of("aio-platform"))
+                .claim("preferred_username", sub).claim("email_verified", emailVerified).claim("azp", azp)
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build();
+    }
+
     public static Jwt token(String azp, String sub, String... clientRoles) {
         var b = Jwt.withTokenValue("t").header("alg", "RS256")
                 .issuer(ISSUER).subject(sub).audience(List.of("aio-platform"))

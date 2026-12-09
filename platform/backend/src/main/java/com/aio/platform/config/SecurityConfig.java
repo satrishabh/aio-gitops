@@ -93,9 +93,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/webhooks/**", "/actuator/health/**", "/actuator/health").permitAll()
                 .requestMatchers("/api/mail/unsubscribe").permitAll() // the random token in the mail link is the credential
                 .requestMatchers("/api/me").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")
-                .requestMatchers("/api/ai/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY") // platform Claude, capped per user
-                .requestMatchers("/api/workspace", "/api/workspace/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY") // each user's own documents
-                .requestMatchers("/api/mail/preferences").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY") // each user's own consent
+                .requestMatchers("/api/ai/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY", "AIO_APP_USER") // platform Claude, capped per user
+                .requestMatchers("/api/workspace", "/api/workspace/**").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY", "AIO_APP_USER") // each user's own documents
+                .requestMatchers("/api/mail/preferences").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY", "AIO_APP_USER") // each user's own consent
                 .requestMatchers("/api/users", "/api/users/**", "/api/tenants", "/api/tenants/**", "/api/clusters", "/api/clusters/**", "/api/connectors", "/api/connectors/**",
                         "/api/deletions", "/api/deletions/**", "/api/operations").hasRole("AIO_ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/projects", "/api/metrics", "/api/environments").hasAnyRole("AIO_ADMIN", "AIO_BUSINESS", "AIO_COMMUNITY")

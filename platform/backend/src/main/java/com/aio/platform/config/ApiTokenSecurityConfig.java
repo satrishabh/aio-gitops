@@ -44,6 +44,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *       in its audience, and be issued to a client in {@code AIO_API_TOKEN_CLIENTS} ({@code azp}).</li>
  *   <li>Same allowlist, tiers, ownership scoping and suspension check as a portal session
  *       ({@link SecurityConfig#apiRules}, {@link AioAccessPolicy}).</li>
+ *   <li>Clients in {@code AIO_API_TOKEN_WRITE_CLIENTS} may also create a project from a template and start a build
+ *       (sandboxes, for the AIO Helper); nothing else, and only within the user's own role.</li>
  *   <li>Read-only unless {@code AIO_API_TOKENS_READ_ONLY=false}: only GET and HEAD are allowed, plus the
  *       capped AI gateway ({@code /api/ai/**}), which changes nothing on the platform, and the user's own
  *       workspace documents ({@code /api/workspace/**}).</li>
@@ -63,7 +65,9 @@ public class ApiTokenSecurityConfig {
                                              @Value("${spring.security.oauth2.client.provider.profile.issuer-uri}") String issuer,
                                              @Value("${app.api-tokens.clients:sarvaikam-assistant}") String clients,
                                              @Value("${app.api-tokens.allowed-origins:}") String origins,
-                                             @Value("${app.api-tokens.read-only:true}") boolean readOnly) throws Exception {
+                                             @Value("${app.api-tokens.read-only:true}") boolean readOnly,
+                                             @Value("${app.api-tokens.write-clients:}") String writeClients,
+                                             @Value("${app.api-tokens.open-signup-clients:}") String openClients) throws Exception {
         JwtDecoder decoder = decoders.getIfAvailable(() -> decoder(issuer));
         http
             .securityMatcher(apiTokenRequests())
@@ -76,17 +80,38 @@ public class ApiTokenSecurityConfig {
                 if (readOnly) {
                     // Read-only, except the AI gateway (asking Claude changes nothing on the platform, and is capped per
                     // user) and the user's own workspace documents (they touch nothing but that user's data).
+                    // Apps in AIO_API_TOKEN_WRITE_CLIENTS (such as aio-helper) may also start sandboxes: create a project
+                    // from a template and start a build. The usual role rules below still decide who may.
+                    Set<String> writers = csv(writeClients);
                     a.requestMatchers(req -> !"GET".equals(req.getMethod()) && !"HEAD".equals(req.getMethod())
-                            && !path(req).startsWith("/api/ai/") && !path(req).startsWith("/api/workspace/")).denyAll();
+                            && !path(req).startsWith("/api/ai/") && !path(req).startsWith("/api/workspace/")
+                            && !path(req).equals("/api/mail/preferences")
+                            && !(sandboxWrite(req) && fromClient(writers))).denyAll();
                 }
                 SecurityConfig.apiRules(a).anyRequest().denyAll();
             })
             .oauth2ResourceServer(o -> o
-                .jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(new ApiTokenAuthentication(policy, csv(clients))))
+                .jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(new ApiTokenAuthentication(policy, csv(clients), csv(openClients))))
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .addFilterAfter(new SecurityConfig.SuspendedSessionFilter(entitlements), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** The only changes a write client may make: create a project from a template, start a build of a project. */
+    static boolean sandboxWrite(HttpServletRequest req) {
+        if (!"POST".equals(req.getMethod())) return false;
+        String p = path(req);
+        return p.equals("/api/templates/create") || p.matches("/api/projects/\\d+/runs");
+    }
+
+    /** Whether the current token was issued to one of these clients (its azp claim). */
+    static boolean fromClient(Set<String> clients) {
+        if (clients.isEmpty()) return false;
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (!(auth != null && auth.getPrincipal() instanceof org.springframework.security.oauth2.core.user.OAuth2User u)) return false;
+        Object azp = u.getAttribute("azp");
+        return azp != null && clients.contains(azp.toString());
     }
 
     /** /api/** calls that carry a bearer token, and CORS preflights for them. Everything else is the portal's. */
@@ -142,6 +167,9 @@ public class ApiTokenSecurityConfig {
         source.registerCorsConfiguration("/api/ai/**", ai); // first match wins
         source.registerCorsConfiguration("/api/workspace", ws);
         source.registerCorsConfiguration("/api/workspace/**", ws);
+        CorsConfiguration mail = new CorsConfiguration(c);
+        mail.setAllowedMethods(List.of("GET", "PUT", "DELETE"));
+        source.registerCorsConfiguration("/api/mail/preferences", mail);
         source.registerCorsConfiguration("/api/**", c);
         return source;
     }

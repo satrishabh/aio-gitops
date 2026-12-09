@@ -5,6 +5,15 @@ server:
 spring:
   application:
     name: aio-platform
+  mail:
+    # Host, port, username and password come from SPRING_MAIL_* (no host = no mail sender, product mail stays off).
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: ${AIO_MAIL_STARTTLS:true}    # port 587
+      mail.smtp.ssl.enable: ${AIO_MAIL_SSL:false}             # port 465 (Hostinger SSL)
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   jackson:
     # Spring Boot 4 uses Jackson 3; keep the JSON the API produced/accepted under Boot 3 (Jackson 2 defaults)
     use-jackson2-defaults: true
@@ -48,6 +57,9 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    mail:
+      enabled: false   # an SMTP hiccup must not fail liveness and restart the platform
 
 app:
   runtime:
@@ -162,15 +174,28 @@ app:
     allowed-origins: ${AIO_API_TOKEN_ORIGINS:}
     # true = GET/HEAD only. Set false to let approved apps start builds, deploys, etc. (same role rules as the portal)
     read-only: ${AIO_API_TOKENS_READ_ONLY:true}
+    # Apps that may also start sandboxes (create from template, start a build) while read-only, e.g. aio-helper
+    write-clients: ${AIO_API_TOKEN_WRITE_CLIENTS:}
+    # Apps whose users may use that app's AIO features (AI gateway with its limits, own workspace, email choice) right
+    # after signing up with a verified email, without AIO approval, e.g. sarvaikam-assistant. The portal stays gated.
+    open-signup-clients: ${AIO_API_TOKEN_OPEN_SIGNUP_CLIENTS:}
   # Platform-provided Claude for approved apps (POST /api/ai/messages), using app.assistant.api-key.
   # Off by default. Model chosen per request (Haiku / Sonnet / Opus). See docs/architecture/AI-GATEWAY.md.
   ai-gateway:
     enabled: ${AIO_AI_GATEWAY_ENABLED:false}
-    # Input + output tokens per user per UTC day
-    daily-tokens: ${AIO_AI_DAILY_TOKENS:200000}
+    # Rolling allowances per user, like Claude's plans (input + output tokens; 0 = no limit).
+    # Defaults: 50,000 tokens in any 5 hours (about 15-25 Sarvaikam messages) and 300,000 in any 7 days.
+    window-tokens: ${AIO_AI_WINDOW_TOKENS:50000}
+    window-hours: ${AIO_AI_WINDOW_HOURS:5}
+    weekly-tokens: ${AIO_AI_WEEKLY_TOKENS:300000}
   # Sarvaikam workspaces (chats, apps, knowledge graph) per user in an S3-compatible bucket. Off by default.
   # OCI Object Storage: endpoint https://<namespace>.compat.objectstorage.<region>.oraclecloud.com and a Customer
   # Secret Key. See docs/architecture/WORKSPACES.md.
+  # Opt-in product mail (allowance notices) with consent and one-click unsubscribe; off by default.
+  # SMTP via SPRING_MAIL_HOST / _PORT / _USERNAME / _PASSWORD (password in the runtime Secret). docs/architecture/MAIL.md
+  mail:
+    enabled: ${AIO_MAIL_ENABLED:false}
+    from: ${AIO_MAIL_FROM:no-reply@sarvaikam.com}
   workspace:
     enabled: ${AIO_WORKSPACE_ENABLED:false}
     bucket: ${AIO_WORKSPACE_BUCKET:}

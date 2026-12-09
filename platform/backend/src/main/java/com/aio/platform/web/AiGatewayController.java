@@ -17,7 +17,7 @@ public class AiGatewayController {
     @GetMapping("/usage")
     public Map<String, Object> usage() {
         var a = ai.allowance(UserScope.subject());
-        return Map.of("enabled", ai.enabled(), "used", a.used(), "limit", a.limit(), "remaining", a.remaining(), "resetsAt", a.resetsAt().toString());
+        return Map.of("enabled", ai.enabled(), "used", a.used(), "limit", a.limit(), "remaining", a.remaining(), "resetsAt", a.resetsAt().toString(), "period", a.period());
     }
 
     @PostMapping("/messages")
@@ -27,6 +27,7 @@ public class AiGatewayController {
 
     @ExceptionHandler(AiGatewayService.AiException.class)
     public ResponseEntity<Map<String, String>> failed(AiGatewayService.AiException e) {
-        return ResponseEntity.status(e.status).body(Map.of("message", e.getMessage()));
+        return ResponseEntity.status(e.status).body(e.resetsAt == null ? Map.of("message", e.getMessage())
+                : Map.of("message", e.getMessage(), "resetsAt", e.resetsAt.toString()));
     }
 }

@@ -48,4 +48,18 @@ class ApiTokenAuthenticationTest {
         var noPolicy = new ApiTokenAuthentication(policy(List.of(), List.of()), Set.of("sarvaikam-assistant"));
         assertThatThrownBy(() -> noPolicy.convert(token("sarvaikam-assistant", "alice", "aio-admin"))).isInstanceOf(DisabledException.class);
     }
+
+    @Test void verifiedSignUpsOfAnOpenAppGetAppUserOnly() {
+        var policy = policy(List.of(), List.of("aio-business", "aio-community"));
+        var open = new ApiTokenAuthentication(policy, Set.of("sarvaikam-assistant", "aio-helper"), Set.of("sarvaikam-assistant"));
+        var auth = open.convert(ApiTokenAuthenticationTestSupport.newcomer("sarvaikam-assistant", "newbie", true));
+        assertThat(auth.getAuthorities()).extracting(Object::toString).containsExactly(AioAuthorization.APP_USER);
+        // not verified, or another app, or open sign-up off: refused as before
+        assertThatThrownBy(() -> open.convert(ApiTokenAuthenticationTestSupport.newcomer("sarvaikam-assistant", "newbie", false))).isInstanceOf(DisabledException.class);
+        assertThatThrownBy(() -> open.convert(ApiTokenAuthenticationTestSupport.newcomer("aio-helper", "newbie", true))).isInstanceOf(DisabledException.class);
+        var closed = new ApiTokenAuthentication(policy, Set.of("sarvaikam-assistant"));
+        assertThatThrownBy(() -> closed.convert(ApiTokenAuthenticationTestSupport.newcomer("sarvaikam-assistant", "newbie", true))).isInstanceOf(DisabledException.class);
+        // approved users keep their tier
+        assertThat(open.convert(token("sarvaikam-assistant", "alice", "aio-business")).getAuthorities()).extracting(Object::toString).contains(AioAuthorization.BUSINESS);
+    }
 }

@@ -22,7 +22,9 @@ AIO /api/**  ── api-token chain: verify → same policy → same role rules 
 | Same tiers from `aio-platform` client roles, and the same URL rules | `AioAccessPolicy.authorities`, `SecurityConfig.apiRules` |
 | Same project ownership: `issuer\|sub` is the same as the portal's | `UserScope` (unchanged) |
 | A suspended user is refused | `SuspendedSessionFilter` (reused) |
+| Apps in `AIO_API_TOKEN_OPEN_SIGNUP_CLIENTS` (e.g. `sarvaikam-assistant`): a user who signed up and verified their email but has no AIO role gets `APP_USER`, which allows only the AI gateway (with its 5-hour and weekly limits), their own workspace and their email choice. The portal, projects and everything else still need an approved role. Needs `email_verified` in the access token (Keycloak's default `email` scope adds it). | `ApiTokenAuthentication` |
 | Read-only unless `AIO_API_TOKENS_READ_ONLY=false`: only GET and HEAD | `apiTokenChain` |
+| Clients in `AIO_API_TOKEN_WRITE_CLIENTS` (such as `aio-helper`) may also create a project from a template (`POST /api/templates/create`) and start a build (`POST /api/projects/{id}/runs`, which deploys to dev). No delete, promote, scale or prod. The user's own role still applies, so a community user still can't create. | `ApiTokenSecurityConfig.sandboxWrite` |
 | Cross-origin calls only from `AIO_API_TOKEN_ORIGINS`. No cookies, and no session is created. | `ApiTokenSecurityConfig.cors` |
 
 Requests without a bearer token, and `/api/webhooks/**`, are untouched: they go through the portal chain exactly as before. CSRF protection doesn't apply to the token chain, because browsers never attach bearer tokens automatically.
@@ -38,6 +40,8 @@ Requests without a bearer token, and `/api/webhooks/**`, are untouched: they go 
    | `AIO_API_TOKEN_ORIGINS` | `https://satrishabh.github.io` |
    | `AIO_API_TOKEN_CLIENTS` | `sarvaikam-assistant` (the default) |
    | `AIO_API_TOKENS_READ_ONLY` | `true` (the default). Set `false` only when approved apps may start builds and deploys. They still need the business tier, as in the portal. |
+   | `AIO_API_TOKEN_WRITE_CLIENTS` | empty (the default). `aio-helper` to let the AIO Helper start sandboxes; also add it to `AIO_API_TOKEN_CLIENTS`. |
+   | `AIO_API_TOKEN_OPEN_SIGNUP_CLIENTS` | empty (the default). `sarvaikam-assistant` to let anyone who signs up use Sarvaikam AI and sync, like learn.sarvaikam.com; the portal stays approval-only. |
 
 3. **Roll out:** deploy as usual (`docs/AIO-CVE-FIX-RELEASE-2026-11-19.md`). Check it with `curl -H "Authorization: Bearer $TOKEN" https://<aio>/api/me`.
 

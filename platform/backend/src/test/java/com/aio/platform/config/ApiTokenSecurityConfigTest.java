@@ -32,7 +32,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "app.api-tokens.enabled=true",
         "spring.security.oauth2.client.provider.profile.issuer-uri=" + ApiTokenAuthenticationTestSupport.ISSUER,
-        "app.api-tokens.allowed-origins=https://satrishabh.github.io"})
+        "app.api-tokens.allowed-origins=https://satrishabh.github.io",
+        "app.api-tokens.clients=sarvaikam-assistant,aio-helper",
+        "app.api-tokens.write-clients=aio-helper",
+        "app.api-tokens.open-signup-clients=sarvaikam-assistant"})
 class ApiTokenSecurityConfigTest {
     static final Entitlements entitlements = mock(Entitlements.class);
 
@@ -44,6 +47,12 @@ class ApiTokenSecurityConfigTest {
         @PostMapping("/api/projects/1/deploy") String deploy() { return "started"; }
         @PostMapping("/api/ai/messages") String ai() { return "claude"; }
         @PutMapping("/api/workspace/{name}") String save(@PathVariable String name) { return "saved " + name; }
+        @PutMapping("/api/mail/preferences") String consent() { return "consent saved"; }
+        @PostMapping("/api/mail/other") String other() { return "nope"; }
+        @PostMapping("/api/templates/create") String create() { return "created"; }
+        @PostMapping("/api/projects/{id}/runs") String runs(@PathVariable String id) { return "run " + id; }
+        @PostMapping("/api/projects/{id}/promote") String promote(@PathVariable String id) { return "promoted"; }
+        @DeleteMapping("/api/projects/{id}") String delete(@PathVariable String id) { return "deleted"; }
     }
 
     @Configuration @EnableWebMvc @EnableWebSecurity @Import({ApiTokenSecurityConfig.class, Api.class})
@@ -55,6 +64,9 @@ class ApiTokenSecurityConfigTest {
             return t -> switch (t) {
                 case "alice" -> ApiTokenAuthenticationTestSupport.token("sarvaikam-assistant", "alice", "aio-business");
                 case "carol" -> ApiTokenAuthenticationTestSupport.token("sarvaikam-assistant", "carol", "aio-community");
+                case "helper-alice" -> ApiTokenAuthenticationTestSupport.token("aio-helper", "alice", "aio-business");
+                case "helper-carol" -> ApiTokenAuthenticationTestSupport.token("aio-helper", "carol", "aio-community");
+                case "newbie" -> ApiTokenAuthenticationTestSupport.newcomer("sarvaikam-assistant", "newbie", true);
                 case "other-app" -> ApiTokenAuthenticationTestSupport.token("some-other-app", "alice", "aio-business");
                 default -> throw new BadJwtException("bad signature");
             };
@@ -101,6 +113,40 @@ class ApiTokenSecurityConfigTest {
         mvc.perform(options("/api/workspace/chats").header("Origin", "https://satrishabh.github.io")
                         .header("Access-Control-Request-Method", "PUT").header("Access-Control-Request-Headers", "authorization,content-type,if-match"))
                 .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "https://satrishabh.github.io"));
+    }
+
+    @Test void ownMailConsentIsWritableInReadOnlyModeButNothingElseUnderMail() throws Exception {
+        mvc.perform(put("/api/mail/preferences").header("Authorization", "Bearer carol").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/mail/other").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
+    }
+
+    @Test void writeClientsMayStartSandboxesButNothingElse() throws Exception {
+        mvc.perform(post("/api/templates/create").header("Authorization", "Bearer helper-alice")).andExpect(status().isOk());
+        mvc.perform(post("/api/projects/7/runs").header("Authorization", "Bearer helper-alice")).andExpect(content().string("run 7"));
+        mvc.perform(post("/api/projects/7/promote").header("Authorization", "Bearer helper-alice")).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/projects/7").header("Authorization", "Bearer helper-alice")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/projects/1/deploy").header("Authorization", "Bearer helper-alice")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/projects/x%2F..%2Fdeploy/runs").header("Authorization", "Bearer helper-alice")).andExpect(status().is4xxClientError());
+    }
+
+    @Test void otherClientsStayReadOnlyAndRolesStillApply() throws Exception {
+        mvc.perform(post("/api/templates/create").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/projects/7/runs").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
+        // the helper can't give a user more than their own role allows
+        mvc.perform(post("/api/templates/create").header("Authorization", "Bearer helper-carol")).andExpect(status().isForbidden());
+    }
+
+    @Test void verifiedSignUpsGetSarvaikamFeaturesButNotThePortal() throws Exception {
+        mvc.perform(post("/api/ai/messages").header("Authorization", "Bearer newbie").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/workspace/chats").header("Authorization", "Bearer newbie").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/mail/preferences").header("Authorization", "Bearer newbie").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/projects").header("Authorization", "Bearer newbie")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/me").header("Authorization", "Bearer newbie")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/templates/create").header("Authorization", "Bearer newbie")).andExpect(status().isForbidden());
     }
 
     @Test void suspendedUsersAreCutOff() throws Exception {

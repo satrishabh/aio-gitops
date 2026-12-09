@@ -14,6 +14,8 @@ public final class AioAuthorization {
     public static final String BUSINESS = "ROLE_AIO_BUSINESS";
     public static final String COMMUNITY = "ROLE_AIO_COMMUNITY";
     public static final String APPROVER = "ROLE_AIO_APPROVER";
+    /** Signed up through an app (e.g. Sarvaikam) with a verified email but not approved for AIO: the app's own APIs only. */
+    public static final String APP_USER = "ROLE_AIO_APP_USER";
 
     private AioAuthorization() {}
 

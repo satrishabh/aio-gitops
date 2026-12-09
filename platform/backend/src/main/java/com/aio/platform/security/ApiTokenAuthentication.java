@@ -8,6 +8,7 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -25,10 +26,19 @@ public class ApiTokenAuthentication implements Converter<Jwt, AbstractAuthentica
 
     private final AioAccessPolicy policy;
     private final Set<String> clients;
+    private final Set<String> openClients;
 
-    public ApiTokenAuthentication(AioAccessPolicy policy, Set<String> clients) {
+    public ApiTokenAuthentication(AioAccessPolicy policy, Set<String> clients) { this(policy, clients, Set.of()); }
+
+    /**
+     * `openClients`: apps whose users may use the app's own AIO features (Sarvaikam AI, their workspace, email choice)
+     * right after signing up with a verified email, like learn.sarvaikam.com, without waiting for AIO approval. They get
+     * only APP_USER; the portal and everything else still need an approved role.
+     */
+    public ApiTokenAuthentication(AioAccessPolicy policy, Set<String> clients, Set<String> openClients) {
         this.policy = policy;
         this.clients = Set.copyOf(clients);
+        this.openClients = Set.copyOf(openClients);
     }
 
     @Override
@@ -46,6 +56,10 @@ public class ApiTokenAuthentication implements Converter<Jwt, AbstractAuthentica
         String nameKey = claims.get("preferred_username") != null ? "preferred_username" : "sub";
         OAuth2User bare = new DefaultOAuth2User(Set.of(), claims, nameKey);
         if (!policy.isAllowed(bare)) {
+            if (openClients.contains(azp) && Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified"))) {
+                OAuth2User appUser = new DefaultOAuth2User(Set.of(new SimpleGrantedAuthority(AioAuthorization.APP_USER)), claims, nameKey);
+                return new OAuth2AuthenticationToken(appUser, appUser.getAuthorities(), REGISTRATION);
+            }
             throw new DisabledException("This account is not allowed to access AIO");
         }
         OAuth2User user = new DefaultOAuth2User(policy.authorities(bare, Set.of()), claims, nameKey);

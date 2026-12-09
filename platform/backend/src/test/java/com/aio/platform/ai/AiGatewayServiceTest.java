@@ -29,6 +29,21 @@ class AiGatewayServiceTest {
     final List<MessageCreateParams> sent = new ArrayList<>();
     AiUsageRepo repo;
     AiGatewayService ai;
+    Instant now = Instant.parse("2026-12-08T10:00:00Z");
+    final Clock clock = new Clock() {
+        public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+        public Clock withZone(java.time.ZoneId z) { return this; }
+        public Instant instant() { return now; }
+    };
+    /** In-memory ledger: (subject, at, tokens). */
+    record Row(String subject, Instant at, long tokens) {}
+    final List<Row> ledgerRows = new ArrayList<>();
+    final UsageLedger ledger = new UsageLedger() {
+        public void add(String s, Instant at, long t) { ledgerRows.add(new Row(s, at, t)); }
+        public long sumSince(String s, Instant since) { return ledgerRows.stream().filter(x -> x.subject().equals(s) && x.at().isAfter(since)).mapToLong(Row::tokens).sum(); }
+        public Instant firstSince(String s, Instant since) { return ledgerRows.stream().filter(x -> x.subject().equals(s) && x.at().isAfter(since)).map(Row::at).min(Instant::compareTo).orElse(null); }
+        public int pruneBefore(Instant b) { int n = ledgerRows.size(); ledgerRows.removeIf(x -> x.at().isBefore(b)); return n - ledgerRows.size(); }
+    };
     long outTokens = 50;
 
     static Message reply(String text, String model, long in, long out, StopReason stop) {
@@ -48,9 +63,10 @@ class AiGatewayServiceTest {
         ai = service(1_000);
     }
 
-    AiGatewayService service(long daily) {
-        Clock clock = Clock.fixed(Instant.parse("2026-12-08T10:00:00Z"), ZoneOffset.UTC);
-        return new AiGatewayService(true, "sk-ant-test", daily, repo, clock, p -> { sent.add(p); return reply("Hello!", p.model().asString(), 100, outTokens, StopReason.END_TURN); });
+    AiGatewayService service(long window) { return service(window, window * 10); }
+
+    AiGatewayService service(long window, long weekly) {
+        return new AiGatewayService(true, "sk-ant-test", new AiGatewayService.Limits(window, 5, weekly), repo, ledger, clock, p -> { sent.add(p); return reply("Hello!", p.model().asString(), 100, outTokens, StopReason.END_TURN); });
     }
 
     static AiGatewayService.Request ask(String text) {
@@ -74,17 +90,55 @@ class AiGatewayServiceTest {
         assertThat(ai.complete("alice", ask("Suggest a name for my bakery")).model()).isEqualTo("claude-sonnet-5-5");
     }
 
-    @Test void countsTokensPerUserPerDayAndStopsAtTheCap() {
+    @Test void countsTokensPerUserInA5HourWindowAndStopsAtTheCap() {
         var r = ai.complete("alice", ask("hi"));
         assertThat(r.allowance().used()).isEqualTo(150);
         assertThat(r.allowance().remaining()).isEqualTo(850);
-        assertThat(r.allowance().resetsAt()).isEqualTo(Instant.parse("2026-12-09T00:00:00Z"));
+        assertThat(r.allowance().period()).isEqualTo("5h");
+        assertThat(r.allowance().resetsAt()).isEqualTo(Instant.parse("2026-12-08T15:00:00Z"));
         outTokens = 900;
         ai.complete("alice", ask("hi"));                                   // goes over: counted in full
         assertThatThrownBy(() -> ai.complete("alice", ask("hi")))
-                .isInstanceOfSatisfying(AiGatewayService.AiException.class, e -> assertThat(e.status).isEqualTo(429));
+                .isInstanceOfSatisfying(AiGatewayService.AiException.class, e -> {
+                    assertThat(e.status).isEqualTo(429);
+                    assertThat(e.resetsAt).isEqualTo(Instant.parse("2026-12-08T15:00:00Z"));
+                    assertThat(e.getMessage()).contains("this 5-hour").contains("15:00 UTC");
+                });
         assertThat(ai.allowance("bob").remaining()).isEqualTo(1_000);    // other users unaffected
         assertThat(rows.get("alice@2026-12-08").requests).isEqualTo(2);
+    }
+
+    @Test void theWindowRollsTheFirstRequestLeavesAfter5Hours() {
+        ai.complete("alice", ask("hi"));                                   // 10:00, 150
+        now = now.plus(java.time.Duration.ofHours(3));
+        ai.complete("alice", ask("hi"));                                   // 13:00, 150
+        assertThat(ai.allowance("alice").used()).isEqualTo(300);
+        now = Instant.parse("2026-12-08T15:00:01Z");                       // the 10:00 request has left
+        var a = ai.allowance("alice");
+        assertThat(a.used()).isEqualTo(150);
+        assertThat(a.resetsAt()).isEqualTo(Instant.parse("2026-12-08T18:00:00Z"));
+    }
+
+    @Test void theWeeklyCapAppliesWhenTheWindowStillHasRoom() {
+        ai = service(1_000, 400);
+        ai.complete("alice", ask("hi"));
+        now = now.plus(java.time.Duration.ofHours(6));
+        ai.complete("alice", ask("hi"));
+        now = now.plus(java.time.Duration.ofHours(6));
+        ai.complete("alice", ask("hi"));                                   // 450 this week, 150 in this window
+        var a = ai.allowance("alice");
+        assertThat(a.period()).isEqualTo("week");
+        assertThat(a.remaining()).isZero();
+        assertThat(a.resetsAt()).isEqualTo(Instant.parse("2026-12-15T10:00:00Z"));
+        assertThatThrownBy(() -> ai.complete("alice", ask("hi"))).hasMessageContaining("this week's");
+    }
+
+    @Test void onlyEightDaysOfCountsAreKept() {
+        ai.complete("alice", ask("hi"));
+        now = now.plus(java.time.Duration.ofDays(9));
+        ai.complete("alice", ask("hi"));
+        ai.prune();
+        assertThat(ledgerRows).hasSize(1);
     }
 
     @Test void outputIsLimitedToWhatIsLeft() {
@@ -116,8 +170,9 @@ class AiGatewayServiceTest {
     }
 
     @Test void offUnlessEnabledWithAKey() {
-        var off = new AiGatewayService(false, "sk-ant-test", 1000, repo, Clock.systemUTC(), p -> null);
-        var noKey = new AiGatewayService(true, "", 1000, repo, Clock.systemUTC(), p -> null);
+        var lim = new AiGatewayService.Limits(1000, 5, 10000);
+        var off = new AiGatewayService(false, "sk-ant-test", lim, repo, ledger, Clock.systemUTC(), p -> null);
+        var noKey = new AiGatewayService(true, "", lim, repo, ledger, Clock.systemUTC(), p -> null);
         for (var s : List.of(off, noKey)) assertThatThrownBy(() -> s.complete("alice", ask("hi")))
                 .isInstanceOfSatisfying(AiGatewayService.AiException.class, e -> assertThat(e.status).isEqualTo(404));
     }

@@ -34,7 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.security.oauth2.client.provider.profile.issuer-uri=" + ApiTokenAuthenticationTestSupport.ISSUER,
         "app.api-tokens.allowed-origins=https://satrishabh.github.io",
         "app.api-tokens.clients=sarvaikam-assistant,aio-helper",
-        "app.api-tokens.write-clients=aio-helper"})
+        "app.api-tokens.write-clients=aio-helper",
+        "app.api-tokens.open-signup-clients=sarvaikam-assistant"})
 class ApiTokenSecurityConfigTest {
     static final Entitlements entitlements = mock(Entitlements.class);
 
@@ -65,6 +66,7 @@ class ApiTokenSecurityConfigTest {
                 case "carol" -> ApiTokenAuthenticationTestSupport.token("sarvaikam-assistant", "carol", "aio-community");
                 case "helper-alice" -> ApiTokenAuthenticationTestSupport.token("aio-helper", "alice", "aio-business");
                 case "helper-carol" -> ApiTokenAuthenticationTestSupport.token("aio-helper", "carol", "aio-community");
+                case "newbie" -> ApiTokenAuthenticationTestSupport.newcomer("sarvaikam-assistant", "newbie", true);
                 case "other-app" -> ApiTokenAuthenticationTestSupport.token("some-other-app", "alice", "aio-business");
                 default -> throw new BadJwtException("bad signature");
             };
@@ -133,6 +135,18 @@ class ApiTokenSecurityConfigTest {
         mvc.perform(post("/api/projects/7/runs").header("Authorization", "Bearer alice")).andExpect(status().isForbidden());
         // the helper can't give a user more than their own role allows
         mvc.perform(post("/api/templates/create").header("Authorization", "Bearer helper-carol")).andExpect(status().isForbidden());
+    }
+
+    @Test void verifiedSignUpsGetSarvaikamFeaturesButNotThePortal() throws Exception {
+        mvc.perform(post("/api/ai/messages").header("Authorization", "Bearer newbie").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/workspace/chats").header("Authorization", "Bearer newbie").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(put("/api/mail/preferences").header("Authorization", "Bearer newbie").contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/projects").header("Authorization", "Bearer newbie")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/me").header("Authorization", "Bearer newbie")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/templates/create").header("Authorization", "Bearer newbie")).andExpect(status().isForbidden());
     }
 
     @Test void suspendedUsersAreCutOff() throws Exception {

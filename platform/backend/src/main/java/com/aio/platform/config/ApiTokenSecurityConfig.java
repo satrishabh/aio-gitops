@@ -66,7 +66,8 @@ public class ApiTokenSecurityConfig {
                                              @Value("${app.api-tokens.clients:sarvaikam-assistant}") String clients,
                                              @Value("${app.api-tokens.allowed-origins:}") String origins,
                                              @Value("${app.api-tokens.read-only:true}") boolean readOnly,
-                                             @Value("${app.api-tokens.write-clients:}") String writeClients) throws Exception {
+                                             @Value("${app.api-tokens.write-clients:}") String writeClients,
+                                             @Value("${app.api-tokens.open-signup-clients:}") String openClients) throws Exception {
         JwtDecoder decoder = decoders.getIfAvailable(() -> decoder(issuer));
         http
             .securityMatcher(apiTokenRequests())
@@ -90,7 +91,7 @@ public class ApiTokenSecurityConfig {
                 SecurityConfig.apiRules(a).anyRequest().denyAll();
             })
             .oauth2ResourceServer(o -> o
-                .jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(new ApiTokenAuthentication(policy, csv(clients))))
+                .jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(new ApiTokenAuthentication(policy, csv(clients), csv(openClients))))
                 .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .addFilterAfter(new SecurityConfig.SuspendedSessionFilter(entitlements), BearerTokenAuthenticationFilter.class);

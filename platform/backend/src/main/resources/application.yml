@@ -176,6 +176,9 @@ app:
     read-only: ${AIO_API_TOKENS_READ_ONLY:true}
     # Apps that may also start sandboxes (create from template, start a build) while read-only, e.g. aio-helper
     write-clients: ${AIO_API_TOKEN_WRITE_CLIENTS:}
+    # Apps whose users may use that app's AIO features (AI gateway with its limits, own workspace, email choice) right
+    # after signing up with a verified email, without AIO approval, e.g. sarvaikam-assistant. The portal stays gated.
+    open-signup-clients: ${AIO_API_TOKEN_OPEN_SIGNUP_CLIENTS:}
   # Platform-provided Claude for approved apps (POST /api/ai/messages), using app.assistant.api-key.
   # Off by default. Model chosen per request (Haiku / Sonnet / Opus). See docs/architecture/AI-GATEWAY.md.
   ai-gateway:

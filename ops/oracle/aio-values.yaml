@@ -46,6 +46,8 @@ config:
   # Sarvaikam assistant (ai.sarvaikam.com) calling AIO with the user's own sign-in: docs/architecture/API-TOKENS.md
   AIO_API_TOKENS_ENABLED: 'true'
   AIO_API_TOKEN_ORIGINS: https://ai.sarvaikam.com,https://satrishabh.github.io
+  # Anyone who signs up to Sarvaikam (verified email) may use Sarvaikam AI and sync; the portal stays approval-only (PR #76)
+  AIO_API_TOKEN_OPEN_SIGNUP_CLIENTS: 'sarvaikam-assistant'
   # Platform-provided Claude, capped per user per day; needs ANTHROPIC_API_KEY in aio-platform-runtime
   # (without it the gateway stays off): docs/architecture/AI-GATEWAY.md
   AIO_AI_GATEWAY_ENABLED: 'true'

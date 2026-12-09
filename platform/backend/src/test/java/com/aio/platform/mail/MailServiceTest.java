@@ -96,12 +96,14 @@ class MailServiceTest {
 
     @Test void allowanceMailsAtEightyPercentAndWhenUsedUp() {
         Instant reset = Instant.parse("2026-12-09T00:00:00Z");
-        var a = (java.util.function.LongFunction<AiGatewayService.Allowance>) used -> new AiGatewayService.Allowance(used, 1000, Math.max(0, 1000 - used), reset);
+        var a = (java.util.function.LongFunction<AiGatewayService.Allowance>) used -> new AiGatewayService.Allowance(used, 1000, Math.max(0, 1000 - used), reset, "week");
         assertThat(AllowanceMails.mailFor(new AiGatewayService.AllowanceUsed("a", a.apply(100), a.apply(500)))).isNull();
         assertThat(AllowanceMails.mailFor(new AiGatewayService.AllowanceUsed("a", a.apply(700), a.apply(850))).subject()).contains("80%");
         assertThat(AllowanceMails.mailFor(new AiGatewayService.AllowanceUsed("a", a.apply(850), a.apply(900)))).isNull();
         var out = AllowanceMails.mailFor(new AiGatewayService.AllowanceUsed("a", a.apply(900), a.apply(1200)));
-        assertThat(out.subject()).contains("used today's");
-        assertThat(out.text()).contains("1,000").contains("00:00 UTC");
+        assertThat(out.subject()).contains("this week's");
+        assertThat(out.text()).contains("1,000").contains("Wed 9 Dec, 00:00 UTC");
+        var window = new AiGatewayService.Allowance(1200, 1000, 0, reset, "5h");   // the 5-hour window never mails
+        assertThat(AllowanceMails.mailFor(new AiGatewayService.AllowanceUsed("a", a.apply(900), window))).isNull();
     }
 }

@@ -180,8 +180,11 @@ app:
   # Off by default. Model chosen per request (Haiku / Sonnet / Opus). See docs/architecture/AI-GATEWAY.md.
   ai-gateway:
     enabled: ${AIO_AI_GATEWAY_ENABLED:false}
-    # Input + output tokens per user per UTC day
-    daily-tokens: ${AIO_AI_DAILY_TOKENS:200000}
+    # Rolling allowances per user, like Claude's plans (input + output tokens; 0 = no limit).
+    # Defaults: 50,000 tokens in any 5 hours (about 15-25 Sarvaikam messages) and 300,000 in any 7 days.
+    window-tokens: ${AIO_AI_WINDOW_TOKENS:50000}
+    window-hours: ${AIO_AI_WINDOW_HOURS:5}
+    weekly-tokens: ${AIO_AI_WEEKLY_TOKENS:300000}
   # Sarvaikam workspaces (chats, apps, knowledge graph) per user in an S3-compatible bucket. Off by default.
   # OCI Object Storage: endpoint https://<namespace>.compat.objectstorage.<region>.oraclecloud.com and a Customer
   # Secret Key. See docs/architecture/WORKSPACES.md.

@@ -18,6 +18,7 @@ import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlockParam;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -36,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Platform-provided Claude for approved apps (the Sarvaikam assistant): the platform's Anthropic key never
- * leaves the server. Each user has a daily token allowance; only counts are stored, never prompts or replies.
+ * leaves the server. Each user has rolling allowances (a 5-hour window and a week, like Claude's plans); only counts are stored, never prompts or replies.
  * The model is chosen here from the request's context ({@link ModelStrategy}), never by the client.
  */
 @Service
@@ -47,18 +48,30 @@ public class AiGatewayService {
     /** A client error: shown to the user as is. {@code status} is the HTTP status to answer with. */
     public static class AiException extends RuntimeException {
         public final int status;
-        public AiException(int status, String message) { super(message); this.status = status; }
+        public final Instant resetsAt;
+        public AiException(int status, String message) { this(status, message, null); }
+        public AiException(int status, String message, Instant resetsAt) { super(message); this.status = status; this.resetsAt = resetsAt; }
     }
 
     public record Request(String task, String system, List<Map<String, Object>> messages, Integer maxTokens) {}
-    public record Allowance(long used, long limit, long remaining, Instant resetsAt) {}
+    /**
+     * The allowance that applies now: the tighter of the rolling window (5 hours by default) and the rolling week.
+     * `period` is "5h" (the window's length) or "week".
+     */
+    public record Allowance(long used, long limit, long remaining, Instant resetsAt, String period) {
+        public Allowance(long used, long limit, long remaining, Instant resetsAt) { this(used, limit, remaining, resetsAt, "day"); }
+        public String label() { return "week".equals(period) ? "this week's" : "this " + period.replace("h", "-hour") + ""; }
+    }
+    /** Rolling limits, like Claude's own plans: tokens per window of `windowHours`, and per 7 days. 0 = no limit. */
+    public record Limits(long windowTokens, int windowHours, long weeklyTokens) {}
     /** Published after each answered request, so others (product mail) can react to the allowance. */
     public record AllowanceUsed(String subject, Allowance before, Allowance after) {}
     public record Reply(String text, String model, String tier, String why, String stopReason, long inputTokens, long outputTokens, Allowance allowance) {}
 
     private final boolean enabled;
     private final String apiKey;
-    private final long dailyTokens;
+    private final Limits limits;
+    private final UsageLedger ledger;
     private final AiUsageRepo usage;
     private final Clock clock;
     private final Map<String, Deque<Long>> recent = new ConcurrentHashMap<>();
@@ -71,16 +84,19 @@ public class AiGatewayService {
     @Autowired
     public AiGatewayService(@Value("${app.ai-gateway.enabled:false}") boolean enabled,
                             @Value("${app.assistant.api-key:}") String apiKey,
-                            @Value("${app.ai-gateway.daily-tokens:200000}") long dailyTokens,
-                            AiUsageRepo usage) {
-        this(enabled, apiKey, dailyTokens, usage, Clock.systemUTC(), null);
+                            @Value("${app.ai-gateway.window-tokens:50000}") long windowTokens,
+                            @Value("${app.ai-gateway.window-hours:5}") int windowHours,
+                            @Value("${app.ai-gateway.weekly-tokens:300000}") long weeklyTokens,
+                            AiUsageRepo usage, UsageLedger ledger) {
+        this(enabled, apiKey, new Limits(windowTokens, windowHours, weeklyTokens), usage, ledger, Clock.systemUTC(), null);
     }
 
-    AiGatewayService(boolean enabled, String apiKey, long dailyTokens, AiUsageRepo usage, Clock clock,
+    AiGatewayService(boolean enabled, String apiKey, Limits limits, AiUsageRepo usage, UsageLedger ledger, Clock clock,
                      Function<MessageCreateParams, Message> caller) {
         this.enabled = enabled;
         this.apiKey = apiKey;
-        this.dailyTokens = dailyTokens;
+        this.limits = limits;
+        this.ledger = ledger;
         this.usage = usage;
         this.clock = clock;
         this.caller = caller;
@@ -103,16 +119,38 @@ public class AiGatewayService {
     private LocalDate today() { return LocalDate.now(clock.withZone(ZoneOffset.UTC)); }
 
     public Allowance allowance(String subject) {
-        long used = usage.findBySubjectAndDay(subject, today()).map(AiUsage::total).orElse(0L);
-        return new Allowance(used, dailyTokens, Math.max(0, dailyTokens - used), today().plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC));
+        Instant now = clock.instant();
+        Allowance w = rolling(subject, now, Duration.ofHours(Math.max(1, limits.windowHours())), limits.windowTokens(), limits.windowHours() + "h");
+        Allowance k = rolling(subject, now, Duration.ofDays(7), limits.weeklyTokens(), "week");
+        if (w == null) return k == null ? new Allowance(0, Long.MAX_VALUE, Long.MAX_VALUE, now, "none") : k;
+        if (k == null) return w;
+        boolean wOut = w.remaining() <= 0, kOut = k.remaining() <= 0;
+        if (wOut && kOut) return w.resetsAt().isAfter(k.resetsAt()) ? w : k;  // usable again only when both have room
+        if (kOut) return k;
+        if (wOut) return w;
+        return w.remaining() <= k.remaining() ? w : k;
     }
+
+    /** Usage in the last `length`; it frees up as the oldest request in it leaves the window. Null when `limit` is 0 (off). */
+    private Allowance rolling(String subject, Instant now, Duration length, long limit, String period) {
+        if (limit <= 0) return null;
+        Instant since = now.minus(length);
+        long used = ledger.sumSince(subject, since);
+        Instant first = ledger.firstSince(subject, since);
+        return new Allowance(used, limit, Math.max(0, limit - used), (first == null ? now : first).plus(length), period);
+    }
+
+    /** Keep 8 days of per-request counts: enough for the weekly allowance, nothing more. */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "${app.ai-gateway.prune-cron:0 17 3 * * *}", zone = "UTC")
+    public void prune() { ledger.pruneBefore(clock.instant().minus(Duration.ofDays(8))); }
 
     public Reply complete(String subject, Request req) {
         if (!enabled()) throw new AiException(404, "Platform-provided Claude isn't turned on for this AIO installation.");
         if (subject == null) throw new AiException(401, "Sign in first.");
         List<MessageParam> messages = validate(req);
         Allowance before = allowance(subject);
-        if (before.remaining() <= 0) throw new AiException(429, "You've used today's Claude allowance (" + before.limit() + " tokens). It resets at midnight UTC.");
+        if (before.remaining() <= 0) throw new AiException(429, "You've used " + before.label() + " Sarvaikam AI allowance (" + String.format("%,d", before.limit())
+                + " tokens). It frees up at " + java.time.format.DateTimeFormatter.ofPattern("HH:mm 'UTC'").withZone(ZoneOffset.UTC).format(before.resetsAt()) + ".", before.resetsAt());
         throttle(subject);
 
         ModelStrategy.Choice choice = ModelStrategy.pick(context(req));
@@ -155,6 +193,7 @@ public class AiGatewayService {
         });
         u.inputTokens += in; u.outputTokens += out; u.requests++;
         usage.save(u);
+        ledger.add(subject, clock.instant(), in + out);
     }
 
     /** At most PER_MINUTE requests per user in any 60 seconds (in memory, per instance). */

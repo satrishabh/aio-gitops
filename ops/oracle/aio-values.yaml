@@ -49,7 +49,10 @@ config:
   # Platform-provided Claude, capped per user per day; needs ANTHROPIC_API_KEY in aio-platform-runtime
   # (without it the gateway stays off): docs/architecture/AI-GATEWAY.md
   AIO_AI_GATEWAY_ENABLED: 'true'
-  AIO_AI_DAILY_TOKENS: '200000'
+  # Sarvaikam AI limits per user, like Claude's plans (needs PR #75): tokens in any 5 hours, and in any 7 days
+  AIO_AI_WINDOW_TOKENS: '50000'
+  AIO_AI_WINDOW_HOURS: '5'
+  AIO_AI_WEEKLY_TOKENS: '300000'
   # Sarvaikam workspaces in OCI Object Storage: create the bucket and key first (docs/architecture/WORKSPACES.md),
   # put AIO_WORKSPACE_S3_ACCESS_KEY / _SECRET_KEY in aio-platform-runtime, then uncomment and fill the region.
   # AIO_WORKSPACE_ENABLED: 'true'
